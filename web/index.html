@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RC / SFRC · Prediction Studio</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<body>
+<header><div class="brand"><span class="mark">R/S</span><div>RC / SFRC <span class="brand-light">Prediction Studio</span><small>고정 RC source · SFRC 전단 예측</small></div></div><span class="local"><i></i> LOCAL WORKSPACE</span></header>
+<main>
+<div class="intro"><div><div class="eyebrow">RESEARCH TOOLS / 01</div><h1>RC / SFRC 예측 인터페이스</h1><p>물성·형상 입력과 source prediction 설정을 확인하세요.</p></div><div class="model-count"><b>24</b><span>target configurations<br>model files not included</span></div></div>
+<div class="workspace">
+<section class="panel inputs" aria-label="예측 입력">
+<nav class="tabs" aria-label="예측 대상"><button type="button" class="active" id="sfrc-tab" aria-pressed="true">SFRC prediction</button><button type="button" id="source-tab" aria-pressed="false">RC source prediction</button></nav>
+<form id="prediction-form">
+<p id="asset-note" class="notice" role="status">현재 공개본에는 데이터와 학습 모델이 포함되어 있지 않습니다. 입력 화면은 확인할 수 있으며, 실제 예측에는 호환되는 모델·메타데이터 파일이 필요합니다.</p>
+<div class="section-head"><h2>01 <span>모델 설정</span></h2><span class="pill" id="scope-pill">SOURCE CODE ONLY</span></div>
+<div class="settings">
+<label>예측 응답<select id="target"><option value="Vu_kN">전단내력 Vu · kN</option><option value="tau_u_MPa">공칭 전단강도 τu · MPa</option></select></label>
+<label class="sfrc-setting">Target learner<select id="family"><option>XGB</option><option>RF</option><option>GBT</option></select></label>
+<label class="sfrc-setting">Framework<select id="variant"><option value="HTL">HTL · 전이학습</option><option value="TO">TO · Target only</option></select></label>
+<label class="sfrc-setting">입력 구성<select id="group"><option value="Group2">Group 2 · 인장강도 포함</option><option value="Group1">Group 1 · 기본 + 섬유</option></select></label>
+</div>
+<p class="help" id="source-description">Vu의 고정 RC source는 ET입니다. Target learner와 별개로 유지됩니다.</p>
+<div id="source-control"><label>Source prediction 방식<select id="source-mode"><option value="auto">자동 계산 · 고정 RC 모델</option><option value="manual">수동 입력 · 실험용 override</option></select></label><p class="notice hidden" id="manual-note">수동 source는 기존 자동 source 검증 조건과 다릅니다. 선택한 응답의 단위를 사용하세요. 자동값과 입력값을 함께 저장합니다.</p></div>
+<div class="section-head section-gap"><h2>02 <span>물성·형상 입력</span></h2><div class="segmented"><button type="button" class="active" id="single-tab" aria-pressed="true">직접 입력</button><button type="button" id="batch-tab" aria-pressed="false">CSV 일괄 입력</button></div></div>
+<div id="single-input">
+<div class="fields" id="fields"></div>
+<div class="manual-field hidden"><label>Source prediction <span id="source-unit">kN</span><input id="source-value" type="number" step="any" placeholder="RC source 예측값"></label></div>
+<div class="input-footer"><span class="help">ρ, Vf는 % 단위입니다. 예: 2% → 2 입력.</span><button type="button" class="text-button" id="example">입력 형식 예제</button></div>
+<p class="help" id="tensile-note">fsp·fr는 선택 입력입니다. 비워 두면 고정식으로 보완하며, 실측 입력은 유지합니다.</p>
+</div>
+<div id="batch-input" class="hidden"><label class="dropzone" for="csv-file"><strong>CSV 파일 선택</strong><span>UTF-8 · 최대 5,000행 / 2 MiB</span><input id="csv-file" type="file" accept=".csv,text/csv"></label><p class="help" id="file-status">파일을 선택하거나 CSV 내용을 아래에 붙여넣으세요.</p><label>CSV 내용<textarea id="csv-text" rows="7" spellcheck="false" placeholder="b_mm,d_mm,a_over_d,fc_MPa,rho_pct,Vf_pct,AR"></textarea></label><div class="input-footer"><span class="help">수동 모드는 source_pred 열이 필요합니다.</span><button type="button" class="text-button" id="template">합성 입력 예제 CSV 받기</button></div></div>
+<button class="primary" id="predict-button" type="submit" disabled>예측 불가 · 모델 미포함</button>
+<div id="error" class="error hidden" role="alert"></div>
+</form>
+</section>
+<aside class="panel results" aria-label="예측 결과" aria-live="polite"><div class="section-head"><h2>03 <span>예측 결과</span></h2><span id="result-badge" class="pill">CODE ONLY</span></div>
+<div id="empty-result"><div class="empty-icon">↗</div><h3 id="empty-heading">예측 모델이 필요합니다</h3><p id="empty-description">현재는 입력 화면만 확인할 수 있습니다. 데이터와 학습 모델은 포함되어 있지 않습니다.</p></div>
+<div id="result-content" class="hidden"><div class="result-label" id="result-label"></div><div class="prediction-number"><span id="prediction-number"></span><small id="prediction-unit"></small></div><p class="help" id="preview-label"></p><dl id="details"></dl><div id="warnings"></div><button type="button" class="secondary" id="download">입력 + 예측 CSV 저장 ↓</button><p class="help">CSV에는 실제 사용한 입력, source 방식, 예측값과 범위 확인 결과가 포함됩니다.</p></div>
+<div class="scope-note"><strong>연구용 예측 모델</strong><p>이 공개본은 소스 코드만 제공합니다. 모델 파일이 없으면 예측값을 생성하지 않습니다. 모델의 적용 범위는 추후 제공되는 모델 메타데이터를 확인하세요.</p><p>개별 입력 범위 안에 있어도 변수 조합의 적합성이 보장되지는 않습니다.</p></div>
+</aside>
+</div>
+<section class="panel table-panel hidden" id="batch-result"><div class="section-head"><h2>Batch preview</h2><span class="help" id="table-count"></span></div><div class="table-scroll"><table><thead id="table-head"></thead><tbody id="table-body"></tbody></table></div></section>
+<footer><span>RC / SFRC · Integrated research code</span><span>계산과 파일 처리는 이 컴퓨터 안에서 이루어집니다.</span></footer>
+</main></body></html>
