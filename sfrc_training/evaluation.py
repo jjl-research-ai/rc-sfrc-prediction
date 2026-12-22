@@ -290,4 +290,9 @@ def evaluate(df, cfg, out):
                                    values[i] - actual[i], counts[i], len(df)) for i in tested)
     frame = pd.DataFrame(metrics)
     frame.to_csv(tables / "metrics_by_split.csv", mode="x", index=False)
+    if cfg.get("zenodo_record"):
+        # The original analysis read each CSV shard once before concatenating
+        # the scores. Retain the original numerical output alongside this view.
+        published = pd.read_csv(tables / "metrics_by_split.csv")
+        published.to_csv(tables / "metrics_by_split_archival.csv", mode="x", index=False)
     _summary(frame).to_csv(tables / "metrics_mean_SD.csv", mode="x", index=False)

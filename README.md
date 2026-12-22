@@ -4,9 +4,9 @@
 
 Use two CSV files or supply the RC table as an Excel workbook to train reinforced concrete (RC) source models and steel fiber-reinforced concrete (SFRC) target models. The software selects the RC models by composite error index (CEI), trains the SFRC models and saves them locally for predictions. You can compare target-only learning (TO) with heterogeneous transfer learning (HTL) on matched test sets. You can also export specimen-level SHAP values and model-specific feature importance (step 6).
 
-[Open the prediction interface (Fig. D1)](#single-beam-view-fig-d1) · [Prepare your data](data/README.md) · [Reproduce Table C1a](#reproduce-table-c1a) · [Standalone RC selection](rc_training/README.md)
+[Open the prediction interface (Fig. D1)](#single-beam-view-fig-d1) · [Prepare your data](data/README.md) · [Run the complete Zenodo study](#reproduce-the-zenodo-study) · [Reproduce Table C1a](#reproduce-table-c1a) · [Standalone RC selection](rc_training/README.md)
 
-The repository includes input templates and synthetic examples. You supply the measurements. Experimental records, trained models and scripts for preparing publication figures and tables are excluded. Results depend on your data and are intended for research. The models have no design resistance calibration.
+The repository includes input templates and synthetic examples. You supply the measurements. Experimental records and trained models are excluded. The study command produces numerical results for the main analyses and Supplementary Tables S28–S30. Results depend on your data and are intended for research. The models have no design resistance calibration.
 
 ## 1. Install once
 
@@ -34,6 +34,38 @@ python -m pip check
 ```
 
 Models train on the CPU. If an import reports a missing OpenMP runtime, install the OpenMP runtime for your platform before continuing.
+
+### Reproduce the Zenodo study
+
+Use the original files from [Zenodo record 25509284](https://doi.org/10.5281/zenodo.25509284). Place the five files below in a local directory such as `data/zenodo`. Decompress the assignment CSV if necessary. Preserve the original workbook order, CSV bytes and filenames.
+
+- `RC_Shear_Database_Public_v1.1.xlsx`
+- `SFRC_Shear_Database_Public_v1.1.xlsx`
+- `RC_fold_assignments.csv`
+- `outer_and_inner_assignments.csv`
+- `split_seed_schedule.csv`
+
+Run from the repository root. The first command checks the files and schedule without fitting. The second trains from the workbooks in a new directory. The third reproduces the first random holdout's SHAP analysis.
+
+```bash
+python train.py --zenodo-dir data/zenodo --check
+python train.py --zenodo-dir data/zenodo --full-study --fit --workers 4 --out runs/zenodo
+python explain_shap.py --run runs/zenodo --repeat 0 --out runs/zenodo_shap
+```
+
+The `--zenodo-dir` option implies `--full-study`. It verifies the five file digests, uses the recorded RC folds, and fits both source models anew. There are 25 repeats at each of ten training fractions in random and study-grouped holdouts. Each of the 8,000 matched comparisons fits TO and HTL using six candidates and three inner validation folds. The command checks the generated assignments and seeds against the two Zenodo ledgers before running the additional XGB analyses. Use a fresh output directory for each run. The file `complete.json` appears only after all requested analyses finish.
+
+**SFRC precision.** The code computes missing responses from the original measurements, then expresses numeric training measurements and both responses with 12 significant digits. It computes the reinforcement index, missing tensile strengths and RC predictions afterwards. It writes `input/frozen_model_inputs.csv` and reads this file with the pinned pandas default numerical parser before training, including GBT. Identifiers remain text. The parser matters because tiny differences in derived variables can change histogram splits. Training, model selection and score aggregation use full numerical precision.
+
+**Study labels.** The SFRC workbook column `Lf_over_Df_reported` supplies `AR`. The ledger supplies `Study_Key` by `Record_ID` for all repeated evaluations. The five-fold tuning of the all-data application models in Figure D1 uses the workbook's `Reference_ID`. The code verifies that both label systems describe the same 27 studies. Shuffled grouped folds can depend on the ordering of the group names.
+
+**Supplementary sensitivity analyses.** The command writes `sensitivity/S28.csv`, `S29.csv`, `S30_A.csv` and `S30_B.csv` alongside equation choices, inner validation scores, test predictions and fit counts. Group 2 compares fixed equations, selection on the outer training set and selection within the inner folds. Group 1 compares scoring after excluding beams at a/d = 2.0 with refitting on the restricted cohort. For these checks, all 25 full-availability random holdouts retain their original assignments. To repeat only these analyses on a completed study, choose another unused output directory.
+
+```bash
+python -m sfrc_training.sensitivity --run runs/zenodo --data data/zenodo --out runs/sensitivity_repeat
+```
+
+**Split-level scores.** Use `tables/metrics_by_split.csv` for fresh scores. For direct comparison with the original CSV export, use `tables/metrics_by_split_archival.csv`. This second file repeats the original CSV read before saving the combined metric table. Values on a rounding boundary can differ at the last displayed digit. Neither score table is an input to model fitting.
 
 ### Reproduce Table C1a
 
@@ -73,14 +105,13 @@ python app.py --run runs/demo
 
 Use this command after fitting the synthetic example in step 2, or replace `runs/demo` with the path to your trained models. The starting configuration is Group 2, HTL-XGB, shear capacity. The example fiber volume fraction of 1.0% and aspect ratio of 65.0 give a reinforcing index of 0.65. The fields are editable. The source family shown before loading models describes the study configuration. The loaded run determines the actual source for each response and can select a different algorithm.
 
-**Reproducing the displayed capacities.** The Fig. D1 example used all 794 RC and 227 SFRC records in the v1.1 shear databases. To repeat this fit with those databases, export the two `Data` sheets in their original row order as described in step 3. Rename `Reference_ID` to `Study_Key` in both tables, `fc_prime_MPa` to `fc_MPa` in RC and `Lf_over_Df_reported` to `AR` in SFRC. Retain percentages and leave missing tensile strengths blank. Use the pinned dependencies and run the following commands.
+**Reproducing the displayed capacities.** Complete the [Zenodo study](#reproduce-the-zenodo-study) above and start the application with its trained models.
 
 ```bash
-python train.py --fit --deployment-cv study --seed 20261017 --out runs/d1
-python app.py --run runs/d1
+python app.py --run runs/zenodo
 ```
 
-Select **Predict** with the starting values unchanged. This fit used the default shuffled RC folds and five SFRC folds grouped by study. The shear capacity source was ET. The original RC fold assignments are needed to reproduce the manuscript's source selection across both responses. The synthetic demo in step 2 uses different data and produces different results.
+Select **Predict** with the starting values unchanged. The application uses all 794 RC and 227 SFRC records. The shear capacity source is ET. The Group 2 HTL-XGB model uses a five-fold study-based selection and a final fit on all SFRC rows. This demonstration is separate from the 25 held-out evaluations. The synthetic demo uses different data.
 
 **Browse** lists available model configurations in the active run. **Load Models** refreshes that list. To use a different trusted folder, restart with `--run`. Predictions require a compatible model bundle. Select either shear capacity (kN) or nominal shear strength (MPa). Displayed outputs use two and three decimal places, respectively. Downloaded predictions retain the server precision. **Run** opens the full workspace for batch input and RC-only predictions. Select **Study view · Fig. D1** to return to the single-beam form.
 
@@ -221,6 +252,8 @@ Paths below are relative to your run directory. Keep the run private because it 
 | `deployment/` | SFRC snapshots, hashes, five-fold assignments and candidate selection tables |
 | `run_config.json` and `complete.json` | SFRC settings and a completion marker written after all requested tasks finish |
 | `tables/metrics_by_split.csv` and `tables/metrics_mean_SD.csv` | Evaluation metrics by split and summaries |
+| `tables/metrics_by_split_archival.csv` | Zenodo mode only. Split metrics after the original CSV read step |
+| `sensitivity/` | Zenodo mode only. Additional refits and results for S28–S30 |
 | `tables/paired_HTL_minus_TO.csv` | Paired differences, intervals and exploratory tests |
 | `tables/outer_and_inner_assignments.csv.gz` and `tables/split_seed_schedule.csv` | Split membership and seeds |
 | `tables/inner_validation_scores.csv` and `tables/heldout_predictions.csv.gz` | Tuning records and predictions for each test set |

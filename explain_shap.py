@@ -46,6 +46,9 @@ def load_run(run):
     if (sha(run / "source_selection/selection_lock.json") != lock["selection_lock_sha256"]
             or lock["selected_families"] != cfg["source_families"]):
         raise ValueError("This source lock does not match the SFRC run.")
+    if cfg.get("frozen_csv_parser") == "pandas_default":
+        from sfrc_training.inputs import read_frozen
+        return cfg, read_frozen(frozen)
     return cfg, read_rows(frozen)
 
 

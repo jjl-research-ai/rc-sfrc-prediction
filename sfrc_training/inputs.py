@@ -122,12 +122,45 @@ def _targets(df, raw, domain):
         raise ValueError("Derived targets must be positive and finite. Check b_mm, d_mm and response units.")
 
 
-def read_beams(path: Path, domain: str) -> pd.DataFrame:
+def _sfrc_precision(raw):
+    """Derive the missing response before the 12-significant-digit export.
+
+    Keep identifier spelling, flags, blanks and measurement origins. Secondary
+    features such as RI and the two estimated strengths are computed afterwards.
+    """
+    names = [*BASE, "Vf_pct", "AR", *TENSILE, *TARGETS]
+    numeric = {}
+    for name in names:
+        if name not in raw:
+            if name not in TARGETS:
+                continue
+            raw[name] = ""
+        try:
+            numeric[name] = raw[name].mask(raw[name].eq(""), np.nan).astype(float)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{name} contains a nonnumeric value.") from exc
+    if "b_mm" in numeric and "d_mm" in numeric:
+        area = numeric["b_mm"] * numeric["d_mm"]
+        vu, tau = (numeric[name] for name in TARGETS)
+        numeric["tau_u_MPa"] = tau.where(raw.tau_u_MPa.ne(""), 1000.0 * vu / area)
+        numeric["Vu_kN"] = vu.where(raw.Vu_kN.ne(""), tau * area / 1000.0)
+    for name, values in numeric.items():
+        if (raw[name].ne("") & values.isna()).any():
+            raise ValueError(f"Nonfinite {name} supplied.")
+        raw[name] = values.map(lambda x: "" if pd.isna(x) else format(x, ".12g"))
+
+
+def read_frozen(path):
+    """Reproduce the CSV read between feature generation and SFRC training."""
+    return pd.read_csv(path, dtype={"Record_ID": str, "Study_Key": str}, keep_default_na=False)
+
+
+def read_beams(path: Path, domain: str, *, measurements=None) -> pd.DataFrame:
     """Return validated measurements, IDs and both targets in the original row order."""
     if domain not in ("RC", "SFRC"):
         raise ValueError("Choose RC or SFRC.")
     try:
-        raw = _read(path, rc=domain == "RC")
+        raw = _read(path, rc=domain == "RC") if measurements is None else measurements.copy()
         if "domain" in raw:
             allowed = {"RC"} if domain == "RC" else {"SFRC", "GROUP1", "GROUP2"}
             if not raw.domain.str.upper().isin(allowed).all():
@@ -143,6 +176,7 @@ def read_beams(path: Path, domain: str) -> pd.DataFrame:
         if domain == "SFRC":
             _restore_measurements(raw)
             raw["AR"] = _aspect_ratio(raw)
+            _sfrc_precision(raw)
             names.extend(["Vf_pct", "AR", *TENSILE])
         features = raw[[name for name in names if name in raw]]
         df = prepare_sfrc(features, "Group2") if domain == "SFRC" else validate_base(features)

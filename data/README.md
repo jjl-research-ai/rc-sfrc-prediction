@@ -8,6 +8,10 @@ From the repository root, validate your files without fitting models.
 python train.py --check
 ```
 
+## Complete study from Zenodo
+
+The [study command](../README.md#reproduce-the-zenodo-study) accepts a directory with both original workbooks, the RC folds, the assignment ledger and the seed schedule. Run `python train.py --zenodo-dir data/zenodo --check` to verify the files. Add `--fit` in place of `--check` to train and generate all holdouts and S28–S30. Keep the original XLSX sheets and ledger keys. For another dataset, use the CSV workflow below.
+
 ## RC workbook from Zenodo
 
 Use `--rc data/RC_Shear_Database_Public_v1.1.xlsx` for the original workbook or pass a UTF-8 CSV export of its `Data` sheet. The RC reader recognizes `fc_prime_MPa` as `fc_MPa` and, in that layout, uses `Reference_ID` as `Study_Key` when the latter is absent. Retain all original measurements and IDs. For Table C1a, include `--folds data/RC_fold_assignments.csv` as shown in the [reproduction command](../README.md#reproduce-table-c1a).
@@ -32,7 +36,7 @@ The code calculates `RI = Vf_pct × AR / 100`. Group 1 uses the shared and fiber
 
 When reusing a prepared SFRC table, `fsp_observed` and `fr_observed` can identify measured values. The aliases `fsp_MPa_observed` and `fr_MPa_observed` are also accepted. Supply true or false, or 1 or 0, for every row if a flag is present. The script recomputes values marked false. Omit these columns in raw data and leave missing measurements blank.
 
-The script derives missing responses using `tau_u_MPa = 1000 × Vu_kN / (b_mm × d_mm)` or its inverse. Derived RC strengths in MPa are rounded to 12 significant digits before training and scoring. Supplied responses and SFRC calculations keep their original precision. If supplied responses disagree by more than 1% of the calculated stress plus 0.01 MPa, it warns and keeps both. Check the units before fitting.
+The script derives missing responses using `tau_u_MPa = 1000 × Vu_kN / (b_mm × d_mm)` or its inverse. Derived RC strengths in MPa are rounded to 12 significant digits before training and scoring. Supplied RC responses keep their original precision. SFRC uses the original measurements to derive missing responses before converting the measured numeric inputs and both targets to 12 significant digits. The training command reads the completed features back from CSV with the default pandas numerical parser before fitting. If supplied responses disagree by more than 1% of the calculated stress plus 0.01 MPa, it warns and keeps both. Check the units before fitting.
 
 ## Fold and study checks
 

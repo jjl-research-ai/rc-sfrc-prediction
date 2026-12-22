@@ -42,7 +42,7 @@ class BeamCSVTests(unittest.TestCase):
                          [0.116666666667, 1.16666666667, 11.6666666667, supplied])
         self.assertEqual(list(beams.Vu_kN), [7, 70, 700, 70])
         sfrc = self.load([dict(base, Vu_kN=70, Vf_pct=1, AR=60)], "SFRC")
-        self.assertEqual(sfrc.tau_u_MPa.iloc[0], 70 / 60)
+        self.assertEqual(sfrc.tau_u_MPa.iloc[0], 1.16666666667)
 
     def test_rc_workbook_and_csv_export_agree(self):
         from openpyxl import Workbook

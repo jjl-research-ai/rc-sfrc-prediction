@@ -2,6 +2,7 @@
 
 Default: validate data/RC.csv and data/SFRC.csv. Add --fit for training.
 Use --evaluate for matched holdouts or --full-study for the full experimental grid.
+Use --zenodo-dir DIR --fit for the complete v1.1 study and Tables S28-S30.
 """
 
 import argparse
@@ -20,7 +21,8 @@ from rc_sfrc.preprocessing import BASE, sha
 from rc_sfrc.settings import TARGET_FAMILIES
 from rc_training import train_rc_cei as rc
 from sfrc_training.evaluation import validate_evaluation, evaluate
-from sfrc_training.inputs import read_beams, rc_folds
+from sfrc_training.inputs import read_beams, read_frozen, rc_folds
+from sfrc_training import zenodo
 from sfrc_training.modeling import deployment_folds, deploy
 from sfrc_training.paired import summarize_pairs
 
@@ -33,6 +35,8 @@ def parse_args(argv):
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--check", action="store_true", help="validate only, without writing or fitting (default)")
     action.add_argument("--fit", action="store_true", help="fit models and save them under a fresh output directory")
+    parser.add_argument("--zenodo-dir", type=Path,
+                        help="five local Zenodo v1.1 files, full grid and S28-S30 sensitivity refits")
     parser.add_argument("--rc", type=Path, help="RC training CSV or .xlsx Data sheet (default data/RC.csv)")
     parser.add_argument("--sfrc", type=Path, help="SFRC training CSV (default data/SFRC.csv)")
     parser.add_argument("--folds", type=Path, help="optional RC assignments by Record_ID, indexed 0 to 4")
@@ -53,6 +57,14 @@ def parse_args(argv):
     parser.add_argument("--split-mode", choices=("random", "study", "both"), help="--evaluate protocol")
     parser.add_argument("--with-et", action="store_true", help="include ET in --evaluate, in addition to XGB/RF/GBT")
     args = parser.parse_args(argv)
+    if args.zenodo_dir:
+        if (args.rc or args.sfrc or args.folds or args.source_run or args.demo or args.rc_only
+                or args.evaluate or args.deployment_cv == "random" or args.seed not in (None, 20261017)):
+            parser.error("--zenodo-dir selects the study files, full grid, seed and grouped deployment CV.")
+        args.full_study = True
+        args.rc = args.zenodo_dir / zenodo.RC_FILE
+        args.folds = args.zenodo_dir / zenodo.FOLDS
+        args.sfrc = args.zenodo_dir / zenodo.SFRC_FILE
     if args.rc_only and (args.source_run or args.sfrc or args.evaluate or args.full_study):
         parser.error("--rc-only cannot be combined with target inputs or evaluation.")
     if args.demo and (args.rc or args.sfrc or args.folds or args.source_run):
@@ -188,7 +200,13 @@ def add_source_predictions(df, out):
     lock = dict(lock, selection_lock_sha256=sha(out / "source_selection/selection_lock.json"))
     rc.write_json(folder / "source_lock.json", lock)
     (folder / "frozen_model_inputs.csv").write_bytes(table_bytes(frozen))
-    return frozen, lock
+    # The original workflow persisted the completed features and then read
+    # them with the standard pandas parser before fitting, including GBT.
+    loaded = read_frozen(folder / "frozen_model_inputs.csv")
+    for col in ("Record_ID", "Study_Key"):
+        if col in frozen and not loaded[col].equals(frozen[col]):
+            raise ValueError(f"CSV reload changed {col}.")
+    return loaded, lock
 
 
 def main(argv=None):
@@ -203,8 +221,18 @@ def main(argv=None):
         if args.rc and (args.rc.resolve() == args.sfrc.resolve()
                         or (args.rc.is_file() and args.sfrc.is_file() and sha(args.rc) == sha(args.sfrc))):
             raise ValueError("Provide separate RC and SFRC training tables with distinct specimens.")
-        d = read_beams(args.sfrc, "SFRC")
-        folds, scheme = deployment_folds(d, cfg, args.deployment_cv)
+        raw = None
+        if args.zenodo_dir:
+            zenodo.verify_files(args.zenodo_dir)
+            raw = zenodo.measurements(args.zenodo_dir)
+            cfg.update(zenodo_record="25509284", zenodo_sha256=zenodo.DIGESTS,
+                       deployment_group_column="Reference_ID", evaluation_group_column="Study_Key")
+        d = read_beams(args.sfrc, "SFRC", measurements=raw)
+        # Figure D1 was fitted with workbook study identifiers. For shuffled
+        # grouped CV, relabeling the same groups can change the five folds.
+        # All independent holdouts use the original ledger labels instead.
+        deploy_data = d if raw is None else d.assign(Study_Key=raw.Reference_ID)
+        folds, scheme = deployment_folds(deploy_data, cfg, args.deployment_cv)
         print(f"SFRC: {len(d)} rows. Final-model tuning: five-fold {scheme} CV.")
         if cfg["evaluation_requested"]:
             validate_evaluation(d, cfg)
@@ -224,8 +252,11 @@ def main(argv=None):
     frozen, lock = add_source_predictions(d, out)
     cfg.update(source_families=lock["selected_families"], deployment_cv=scheme,
                synthetic_example=args.demo, source_mode="reuse" if args.source_run else "fit",
-               input_csv_sha256=sha(args.sfrc), normalized_input_sha256=sha(out / "input/frozen_model_inputs.csv"),
+               sfrc_significant_digits=12, frozen_csv_parser="pandas_default",
+               sensitivity_requested=bool(args.zenodo_dir),
+               normalized_input_sha256=sha(out / "input/frozen_model_inputs.csv"),
                configuration_sha256=sha(CONFIG))
+    cfg["input_xlsx_sha256" if args.zenodo_dir else "input_csv_sha256"] = sha(args.sfrc)
     rc.write_json(out / "run_config.json", cfg)
     print("Tuning and refitting the 24 final SFRC models using all SFRC rows.", flush=True)
     deploy(frozen, cfg, out, folds, scheme, lock)
@@ -233,6 +264,12 @@ def main(argv=None):
     if cfg["evaluation_requested"]:
         evaluate(frozen, cfg, out)
         summarize_pairs(out)
+        if args.zenodo_dir:
+            from sfrc_training.sensitivity import run_sensitivity
+
+            zenodo.verify_schedule(args.zenodo_dir, out / "tables")
+            print("Zenodo seeds and assignments verified. Starting S28-S30 refits.", flush=True)
+            run_sensitivity(out, args.zenodo_dir, out / "sensitivity")
         print(f"Matched comparisons saved to {out / 'tables/paired_HTL_minus_TO.csv'}")
     rc.write_json(out / "complete.json", dict(state="COMPLETE", deployment_models=24,
                   evaluation=cfg["evaluation_requested"], run_config_sha256=sha(out / "run_config.json")))
