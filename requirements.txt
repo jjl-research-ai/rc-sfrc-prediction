@@ -5,3 +5,5 @@ scikit-learn==1.8.0
 xgboost==3.4.1
 joblib==1.5.3
 threadpoolctl==3.6.0
+lightgbm==4.7.0
+matplotlib==3.10.8

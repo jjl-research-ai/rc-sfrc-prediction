@@ -1,5 +1,6 @@
 """Local browser GUI. All calculation and file processing stays on this machine."""
 import argparse
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import secrets
@@ -10,12 +11,12 @@ import webbrowser
 import pandas as pd
 from rc_sfrc.io import read_input_csv, prediction_csv, MAX_BYTES, MAX_ROWS
 from rc_sfrc.prediction import ROOT, predict, predict_source
-from rc_sfrc.assets import MissingAssetsError, runtime_ready
+from rc_sfrc.assets import MissingAssetsError, runtime_ready, available_models
 
 PREDICTION_LOCK = threading.Lock()
 
 
-def run_prediction(payload):
+def run_prediction(payload, *, root=None):
     if not isinstance(payload, dict):
         raise ValueError('Expected a JSON object.')
     if 'csv' in payload and 'rows' in payload:
@@ -40,29 +41,35 @@ def run_prediction(payload):
     mode = options.get('mode', 'sfrc')
     if mode not in ('sfrc', 'source'):
         raise ValueError('mode must be sfrc or source.')
+    # Choose the model directory at server startup only. Never accept a path from the request.
+    runtime = {} if root is None else {'root': root}
     # threadpoolctl changes process-level settings, so serialize model inference.
     with PREDICTION_LOCK:
         if mode == 'source':
             if options.get('source_mode', 'auto') != 'auto':
                 raise ValueError('RC source-only prediction uses automatic mode.')
-            result = predict_source(frame, options.get('target', 'Vu_kN'))
+            result = predict_source(frame, options.get('target', 'Vu_kN'), **runtime)
         else:
-            result = predict(frame, **{k: v for k, v in options.items() if k != 'mode'})
+            result = predict(frame, **runtime, **{k: v for k, v in options.items() if k != 'mode'})
     messages = []
-    for column, message in [('manual_source_override', '수동 source 입력: 기존 자동 source 검증 조건과 다른 실험입니다.'),
-                            ('nonpositive_prediction', '0 이하 예측값이 있습니다. 값을 보정하지 않고 그대로 표시했습니다.'),
-                            ('source_nonpositive', '0 이하 source prediction이 있습니다.')]:
+    for column, message in [('manual_source_override', 'Manual source values change the conditions used to validate the automatic model.'),
+                            ('nonpositive_prediction', 'At least one prediction is zero or negative. The output retains the original values.'),
+                            ('source_nonpositive', 'At least one RC source prediction is zero or negative.')]:
         if column in result and result[column].any():
             messages.append(message)
     outside = result.outside_marginal_training_range.ne('').sum()
     if outside:
-        messages.append(f'{outside}개 행이 학습자료의 개별 입력 범위를 벗어납니다. 결과 CSV의 범위 열을 확인하세요.')
+        messages.append(f'Rows with inputs outside the training range: {outside}. See outside_marginal_training_range in the results CSV.')
     return {'rows': json.loads(result.head(100).to_json(orient='records', double_precision=15)),
             'count': len(result), 'preview_count': min(100, len(result)),
             'csv': prediction_csv(result), 'warnings': messages}
 
 
-def make_server(port=8765):
+def make_server(port=8765, *, root=None):
+    if root is not None:
+        root = Path(root).expanduser().resolve()
+        if not root.is_dir():
+            raise FileNotFoundError(f'Run directory not found: {root}')
     token = secrets.token_urlsafe(32)
 
     class Handler(BaseHTTPRequestHandler):
@@ -90,7 +97,12 @@ def make_server(port=8765):
                      '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
                      '/style.css': ('style.css', 'text/css; charset=utf-8')}
             if path == '/api/session':
-                return self.send_json(200, {'token': token, 'assets_ready': runtime_ready()})
+                runtime = {} if root is None else {'root': root}
+                return self.send_json(200, {
+                    'token': token, 'assets_ready': runtime_ready(**runtime),
+                    'run_name': root.name if root is not None else ROOT.name,
+                    **available_models(**runtime),
+                })
             if path == '/health':
                 return self.send_json(200, {'status': 'ok'})
             if path in files:
@@ -114,7 +126,7 @@ def make_server(port=8765):
                     raise ValueError('Request body is empty or too large.')
                 self.connection.settimeout(30)
                 payload = json.loads(self.rfile.read(size))
-                result = run_prediction(payload)
+                result = run_prediction(payload, root=root)
                 self.send_json(200, result)
             except MissingAssetsError as ex:
                 self.send_json(503, {'error': str(ex)})
@@ -135,9 +147,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--no-browser', action='store_true')
+    parser.add_argument('--run', type=Path,
+                        help='Trusted model directory produced by train.py (defaults to the repository root).')
     args = parser.parse_args()
+    if args.run is not None and not args.run.expanduser().is_dir():
+        parser.error(f'Run directory not found: {args.run}')
     try:
-        server = make_server(args.port)
+        server = make_server(args.port, root=args.run)
     except OSError as ex:
         parser.exit(2, f'Cannot start local GUI: {ex}. Try --port 8766.\n')
     url = f'http://127.0.0.1:{server.server_port}'

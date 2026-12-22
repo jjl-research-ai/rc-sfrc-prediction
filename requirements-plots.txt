@@ -1,2 +1,2 @@
+# Backward-compatible alias for the complete environment.
 -r requirements.txt
-matplotlib==3.10.8

@@ -1,66 +1,166 @@
-# RC/SFRC Prediction
+# Transferring knowledge from RC to SFRC for beam shear prediction
 
-Python source code for a local graphical interface, CSV prediction, and target-model plots for reinforced concrete (RC) and steel-fiber-reinforced concrete (SFRC).
+Train two reinforced concrete (RC) source models and use their predictions to estimate the shear response of steel fiber reinforced concrete (SFRC) beams. The default workflow needs two CSV files with measured responses. It creates the folds, selects the source models by CEI, prepares the SFRC data and saves models for local prediction. You can run it without editing Python or JSON.
 
-**This is a code-only release. Datasets, trained models, and evaluation results are currently unavailable.** The GUI opens for input and interface inspection, but prediction is disabled without the required model files. Training scripts are not included; this repository cannot reproduce the study results on its own.
+[Prepare your data](data/README.md) · [Update an existing checkout](UPDATING.md) · [Standalone RC selection](rc_training/README.md)
 
-## Run the GUI
+This repository includes source code, blank templates and synthetic examples. Experimental data, fitted models and study results are excluded. A run on your own data produces new models and estimates. The predictions are for research use and have no design resistance calibration.
 
-Use Python **3.12**. Install the dependencies in a virtual environment, then run:
+## 1. Install once
+
+Use Python 3.12. Open a terminal in the directory containing `train.py`. Create a virtual environment.
+
+**Windows PowerShell**
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+**macOS or Linux**
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+```
+
+**All platforms**
 
 ```bash
 python -m pip install -r requirements.txt
-python app.py
+python -m pip check
 ```
 
-Open `http://127.0.0.1:8765` if the browser does not open automatically. Stop with `Ctrl+C`. Use `python app.py --port 8766` to change the port. Node.js and Tkinter are not required.
+The requirements include the plotting libraries. The workflow runs on CPU. If an import reports a missing OpenMP runtime, install the OpenMP runtime for your platform before continuing.
 
-Single-row input, CSV input, and synthetic input examples are available. Example values illustrate the input format; they are not experimental records or prediction results.
+## 2. Try the synthetic example
 
-## Prediction code
+```bash
+python train.py --demo --check
+python train.py --demo --fit --out runs/demo
+python predict_new.py --run runs/demo --input examples/SFRC_predict.csv --output outputs/demo.csv
+python app.py --run runs/demo
+```
 
-- SFRC target learners: **XGB → RF → GBT**, with XGB selected by default.
-- TO (target only) and HTL (transfer learning); Group 1 and Group 2 inputs.
-- Responses: `Vu_kN` (kN) and `tau_u_MPa` (MPa).
-- RC source models: ET for `Vu_kN`, GBT for `tau_u_MPa`.
-- HTL supports automatic source predictions or manual `source_pred` input. Manual mode still requires compatible target and source models to calculate the automatic reference value.
-- Missing Group 2 tensile strengths are completed using fixed equations; supplied measurements are preserved.
+Open the local address printed by the last command. Try a single row or load `examples/SFRC_predict.csv`. Use **Ctrl+C** in the terminal to stop the server. The example rows are invented for software testing. Keep them separate from experimental data. Each fit needs a new output folder.
 
-Required SFRC inputs are `b_mm`, `d_mm`, `a_over_d`, `fc_MPa`, `rho_pct`, `Vf_pct`, and `AR`. Enter percentages as percent values: `2` means 2%. `RI` is calculated as `Vf_pct / 100 × AR`. Group 2 optionally accepts `fsp_MPa` and `fr_MPa`. RC source prediction uses the first five shared inputs.
+## 3. Train with your data
 
-## External files required for prediction
+Copy each header template to the destination below and add one row per specimen. Save the files as UTF-8 CSV. Avoid duplicate specimens within and across datasets. The same beam in both tables could leak target information into the source model.
 
-| Location | Purpose |
+| Start with | Save as | Minimum training columns |
+| --- | --- | --- |
+| [RC_template.csv](examples/RC_template.csv) | `data/RC.csv` | `b_mm,d_mm,a_over_d,fc_MPa,rho_pct,Vu_kN` |
+| [SFRC_template.csv](examples/SFRC_template.csv) | `data/SFRC.csv` | RC columns plus `Vf_pct,AR` |
+
+Use `2` for 2%. Enter shear capacity in kN. You can supply `tau_u_MPa` instead of `Vu_kN`. Include `Study_Key` to separate SFRC studies and `Record_ID` for stable specimen identifiers. See the [column definitions and checks](data/README.md) for units, sample size, missing strengths and optional columns.
+
+```bash
+python train.py --check
+python train.py --fit
+python app.py --run runs/my_models
+```
+
+The first command validates the inputs without fitting or writing a run. The second saves two RC models and 24 SFRC models in `runs/my_models`. For a new experiment, add `--out runs/experiment_02`. Existing run directories are protected. To use different filenames, pass `--rc path/to/rc.csv --sfrc path/to/sfrc.csv` to both the check and fit commands. Quote paths containing spaces.
+
+## 4. Predict new specimens
+
+Leave the measured responses out of prediction files. Use the example headers. The command below uses the default SFRC settings of Group 2, HTL, XGB and shear capacity. The second example uses the locked RC model for nominal shear strength.
+
+```bash
+python predict_new.py --run runs/my_models --input examples/SFRC_predict.csv --output outputs/sfrc.csv
+python predict_new.py --run runs/my_models --mode source --target tau_u_MPa --input examples/RC_predict.csv --output outputs/rc.csv
+```
+
+Read `predicted` together with `output_unit`, `nonpositive_prediction` and `outside_marginal_training_range`. The range check compares individual predictors with their training limits. It cannot establish joint coverage. Choose an unused output filename to keep previous CSV exports.
+
+| Option | Choices |
 | --- | --- |
-| `deployment/models/` | SFRC model snapshots |
-| `deployment/model_hashes.json` | SHA-256 hashes of SFRC snapshots |
-| `models/RC_locked_<target>.joblib` | Two RC source pipelines |
-| `source_selection/selection_lock.json` | Source configuration and hashes |
-| `data/RC.csv` | RC reference data for source-only range checks |
+| `--target` | `Vu_kN` for shear capacity or `tau_u_MPa` for nominal shear strength |
+| `--family` | XGB, RF, GBT |
+| `--group` | Group1 uses geometry, material and fiber properties. Group2 adds measured or completed tensile strengths. |
+| `--variant` | TO uses target inputs alone. HTL adds the response-specific RC prediction. |
 
-These files are **not supplied**. Snapshots must match the feature order and metadata checked in `rc_sfrc/prediction.py`; arbitrary model files are not interchangeable. Only load trusted model files. The GUI enables prediction when all expected files are present; individual files are checked when used.
+HTL computes the RC value automatically. For a sensitivity check only, `--source-mode manual` requires a numeric `source_pred` in the selected response unit. The code also computes the automatic reference, so the locked RC model must be available.
 
-With compatible files installed, use:
+The interface runs on the local machine at `http://127.0.0.1:8765` by default. Add `--port 8766` if that port is occupied or `--no-browser` to start the server without opening a tab.
 
-```bash
-python predict_new.py --input input.csv --output outputs/predictions.csv --family XGB
-```
+## 5. Evaluate and plot
 
-## Plotting code
-
-`plot_target.py` plots XGB, RF, and GBT in that order using teal, blue-gray, and gray-brown, with bold axes and labels. The default parity context is random split, Group 2, `Vu_kN`, and 100% training-pool availability. Plot generation requires an external `tables/OOS_averaged_predictions_DIAGNOSTIC.csv.gz`; learning curves additionally require `tables/metrics_mean_SD.csv`.
+Use a separate run for evaluation. Start with two repeats to check the workflow. To avoid fitting RC again, reuse a trusted run you created in step 3.
 
 ```bash
-python -m pip install -r requirements-plots.txt
-python plot_target.py --results /path/to/results --availability 1.0
+python train.py --source-run runs/my_models --check --evaluate --repeats 2 --shares 0.6 1
+python train.py --source-run runs/my_models --fit --evaluate --repeats 2 --shares 0.6 1 --out runs/pilot
+python plot_target.py --results runs/pilot --out outputs/figures --learning-curves
 ```
 
-Add `--learning-curves` for learning curves. No figures or evaluation tables are included.
+For 25 matched random holdouts with the full training pool, use `--evaluate` without the pilot options. To evaluate both random and study-disjoint splits, supply study identifiers and add `--split-mode both`. The study protocol keeps every held-out study outside its training pool. The examples below use the original two input files.
 
-## Tests
+```bash
+python train.py --check --evaluate
+python train.py --fit --evaluate --out runs/random25
+python plot_target.py --results runs/random25 --out outputs/random25
+```
+
+The full grid uses 25 repeats, two split protocols and ten fractions from 10% to 100% of the training pool. It adds Extra Trees (ET) to evaluation. This amounts to 8,000 paired comparisons before aggregating across repeats and can take substantial CPU time. Check the grid before starting. Increase `--workers` only if sufficient CPU and memory are available.
+
+```bash
+python train.py --check --full-study
+python train.py --fit --full-study --workers 2 --out runs/full
+python plot_target.py --results runs/full --split-mode study --group Group2 --target Vu_kN --learning-curves --out outputs/study
+```
+
+ET is available for evaluation through `--with-et` or `--full-study`. The interface and plots use XGB, RF and GBT. A parity plot averages held-out predictions by specimen and shows the number represented. For performance summaries across repeats, use the split metrics.
+
+## How the models are selected
+
+1. **RC source selection.** The same five validation folds are shared by ET, RF, XGB, GBT and LightGBM. For each response, minimize the unweighted mean of `CEI = (RMSE + MAE) / (2 × SD of observed validation responses)` with population SD. Exact ties favor higher mean R² and then alphabetical family order. Refit each winner on all RC rows and lock it. Both families may change when the data change.
+2. **Transfer.** Generate one source prediction per response and SFRC specimen. Only the HTL model receives the matching prediction. SFRC responses play no part in RC model selection. The RC models stay fixed for all SFRC splits.
+3. **Final SFRC models.** Tune each of three families for two input groups, two responses and two variants with five-fold cross-validation. Use study groups when supplied, otherwise shuffled specimen folds. Select the highest mean validation R², breaking exact ties by lower mean RMSE and then candidate order. Refit on all SFRC data. These models serve predictions.
+4. **Independent fitting inside evaluation.** For each repeat, reserve about 30% for testing. Fractions refer to the remaining training pool. Keep the same test set across fractions and use nested training subsets. Pair TO and HTL on identical rows, folds and estimator seeds. Tune each variant within the training subset with up to three inner folds. Score only the outer test rows. Evaluation never loads the all-data SFRC models.
+
+For paired differences, positive R² and negative RMSE or MAE favor HTL. The output includes an approximate corrected 95% interval using `SD(differences) × sqrt(1/repeats + mean(n_test/n_train))` as the standard error. The corresponding corrected resampling t test has a separate Holm adjustment within each metric across the run, with 320 contrasts per metric on the full grid. The column `delta_mean` always uses HTL minus TO. In `improvement_mean`, the error signs are reversed so positive values always favor HTL.
+
+The two-sided Wilcoxon signed-rank test omits exact zero differences. Treat its unadjusted p-values as exploratory because repeated test sets overlap and multiple comparisons are made. Single repeats and all-tie cases have no Wilcoxon p-value. The resampling calculation assigns 1 to an all-tie contrast with multiple repeats and leaves a constant nonzero difference untested.
+
+## Optional RC steps
+
+```bash
+python train.py --rc-only --fit --out runs/rc
+python train.py --source-run runs/rc --sfrc data/SFRC.csv --fit --out runs/target
+```
+
+For previously assigned RC folds, include `--folds data/RC_fold_assignments.csv` in the initial check and fit. The file must map every `Record_ID` to one fold from 0 through 4. The automatic shuffled folds differ from the original grouped RC allocation. Retain the recorded assignments and row order to reuse it. The default seed is 20261017. The `--seed` option changes generated RC folds and SFRC randomization. The CEI script keeps its fixed RC estimator seeds.
+
+Only load trusted model files. A reused run needs both RC pipelines and a lock in `source_selection/selection_lock.json` or `input/source_lock.json`. The code checks the declared CEI selection rule, feature order and model hashes. RC-only prediction also requires the matching `data/RC.csv`. For an external source folder, `--rc` can supply a byte-identical reference. SFRC fitting and HTL prediction can proceed without that reference.
+
+## Where to find the files
+
+Paths below are relative to your run directory. Keep the run private because it contains specimen measurements and models.
+
+| Path | Contents |
+| --- | --- |
+| `source_selection/tables/` | RC assignments, candidate scores and winners for a new source fit |
+| `models/` and `source_selection/selection_lock.json` | Two locked RC pipelines and their provenance |
+| `input/frozen_model_inputs.csv` and `input/source_lock.json` | Prepared SFRC rows, RC predictions and matching source information |
+| `deployment/` | SFRC snapshots, hashes, five-fold assignments and candidate selection tables |
+| `run_config.json` and `complete.json` | SFRC settings and a completion marker written after all requested tasks finish |
+| `tables/metrics_by_split.csv` and `tables/metrics_mean_SD.csv` | Evaluation metrics by split and summaries |
+| `tables/paired_HTL_minus_TO.csv` | Paired differences, intervals and exploratory tests |
+| `tables/outer_and_inner_assignments.csv.gz` and `tables/split_seed_schedule.csv` | Split membership and seeds |
+| `tables/inner_validation_scores.csv` and `tables/heldout_predictions.csv.gz` | Tuning records and predictions for each test set |
+
+Preserve your raw CSV files, row order, any supplied folds, package versions and settings for repeat runs. The input files, assignments and original environment are needed to compare with historical results. This distribution provides the procedure and synthetic examples.
+
+## Software checks
 
 ```bash
 python -m unittest discover -s tests -v
+python train.py --demo --check --full-study
+cd rc_training
+python -m unittest discover -s tests -v
+cd ..
 ```
 
-Tests cover input handling and API behavior without data or models. They do not measure predictive accuracy. Research predictions are not calibrated design resistances.
+Run `python train.py --help` for all options. The tests check behavior on synthetic inputs. Predictive accuracy for a new dataset requires its own validation.
