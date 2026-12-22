@@ -6,7 +6,7 @@ Only the RC specimen and assignment CSVs are read. No stored performance,
 predictions, fitted models or SFRC data are inputs to selection.
 
 Check only:
-    python train_rc_cei.py --archive "Archive(2).zip"
+    python train_rc_cei.py --archive "recorded_inputs.zip"
     python train_rc_cei.py --rc-csv data/RC.csv --folds source_selection/tables/RC_fold_assignments.csv
 
 To perform an independent run, append --fit --out NEW_DIRECTORY.
@@ -288,7 +288,7 @@ def run_training(data, labels, protocol, out):
 
     lock = {
         "state": "LOCKED", "features": FEATURES, "selected_families": selected,
-        "selection_rule": SELECTION, "models": model_hashes,
+        "selection_rule": protocol["selection"], "models": model_hashes,
         "rc_data_sha256": protocol["rc_data_sha256"],
         "rc_fold_sha256": protocol["rc_fold_sha256"],
         "protocol_sha256": hashlib.sha256(before.read_bytes()).hexdigest(),

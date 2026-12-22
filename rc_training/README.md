@@ -1,6 +1,10 @@
 # RC source model selection by CEI
 
-This standalone script reconstructs the reinforced concrete (RC) pretraining procedure described in Section 2.1 and Appendices A and C. It selects a model for shear capacity (`Vu_kN`) and a separate model for nominal shear strength (`tau_u_MPa`). Selection uses RC data alone. The package contains code and synthetic tests. The specimen data and recorded fold assignments must be supplied separately.
+**Using your own CSV files?** Start in the [repository root](../README.md). Run `python train.py --rc-only --fit --out runs/rc` for RC alone or `python train.py --fit` for the two-table workflow. Both commands generate five shuffled RC folds unless you pass `--folds`. They save the reference CSV for source-only prediction.
+
+## Using recorded RC assignments
+
+This standalone script reconstructs the reinforced concrete (RC) pretraining procedure described in Section 2.1 and Appendices A and C. It selects a model for shear capacity (`Vu_kN`) and a separate model for nominal shear strength (`tau_u_MPa`). Selection uses RC data alone. This standalone entry point requires the specimen data and the recorded fold assignments.
 
 ## Check the inputs
 
@@ -9,12 +13,12 @@ Use a Python 3.12 virtual environment. Run these commands from the directory con
 ```bash
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
-python train_rc_cei.py --archive "Archive(2).zip" --check
+python train_rc_cei.py --archive "recorded_inputs.zip" --check
 ```
 
 The default action is `--check`. It validates the input tables, reports whether their SHA-256 hashes match the recorded inputs, and exits without fitting or scoring a model. A mismatch flags a separate run and does not block fitting.
 
-The archive reader uses only the following two UTF-8 CSV files, either at the root or inside one common top-level directory. The same files can be passed directly.
+Here `recorded_inputs.zip` stands for your own archive. Its two UTF-8 CSV files may sit at the root or inside one common top-level directory. The same files can be passed directly.
 
 ```bash
 python train_rc_cei.py --rc-csv data/RC.csv --folds source_selection/tables/RC_fold_assignments.csv --check
@@ -32,7 +36,7 @@ Use percentage points for `rho_pct` (2 for 2%). Each record must occur once in e
 To perform cross-validation and refit the selected models, specify both `--fit` and a new output directory. Existing directories are protected.
 
 ```bash
-python train_rc_cei.py --archive "Archive(2).zip" --fit --out runs/rc_01
+python train_rc_cei.py --archive "recorded_inputs.zip" --fit --out runs/rc_01
 ```
 
 1. Each response uses the same five validation folds for Extra Trees (ET), random forest (RF), XGBoost (XGB), histogram gradient boosting (GBT), and LightGBM (LGBM). Each pipeline learns feature medians on its training fold. The script uses the recorded estimator seeds and fixed hyperparameters.
