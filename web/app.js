@@ -1,39 +1,76 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const fields = [
-  ['b_mm', '단면 폭 b', 'mm', 150, 'base'],
-  ['d_mm', '유효 깊이 d', 'mm', 250, 'base'],
-  ['a_over_d', '전단경간비 a/d', '—', 3, 'base'],
-  ['fc_MPa', '압축강도 fc', 'MPa', 40, 'base'],
-  ['rho_pct', '철근비 ρ', '%', 2, 'base'],
-  ['Vf_pct', '섬유 체적비 Vf', '%', 1, 'fiber'],
-  ['AR', '섬유 형상비 AR', 'Lf/Df', 60, 'fiber'],
-  ['fsp_MPa', '쪼갬인장강도 fsp', 'MPa · 선택', '', 'tensile'],
-  ['fr_MPa', '휨인장강도 fr', 'MPa · 선택', '', 'tensile']
+  ['b_mm', 'Section width b', 'mm', 150, 'base'],
+  ['d_mm', 'Effective depth d', 'mm', 250, 'base'],
+  ['a_over_d', 'Shear span ratio a/d', '—', 3, 'base'],
+  ['fc_MPa', 'Compressive strength fc', 'MPa', 40, 'base'],
+  ['rho_pct', 'Reinforcement ratio ρ', '%', 2, 'base'],
+  ['Vf_pct', 'Fiber volume fraction Vf', '%', 1, 'fiber'],
+  ['AR', 'Fiber aspect ratio AR', 'Lf/Df', 60, 'fiber'],
+  ['fsp_MPa', 'Splitting tensile strength fsp', 'MPa · optional', '', 'tensile'],
+  ['fr_MPa', 'Flexural strength fr', 'MPa · optional', '', 'tensile']
 ];
-let assetsReady = false;
+let assetsReady = false, inventory = null, disconnected = false;
 let mode = 'sfrc', inputMode = 'single', revision = 0, lastResult = null, busy = false;
-let session = fetch('/api/session').then(r => { if (!r.ok) throw Error('서버에 연결할 수 없습니다.'); return r.json(); });
-// Keep a failed initial connection handled until the user submits.
+let session = fetch('/api/session').then(r => { if (!r.ok) throw Error('Could not connect to the local server.'); return r.json(); });
 session.then(data => {
-  assetsReady = data.assets_ready === true;
-  setVisible('asset-note', !assetsReady);
-  $('predict-button').disabled = !assetsReady;
-  $('predict-button').textContent = assetsReady ? '예측 실행 →' : '예측 불가 · 모델 미포함';
-  $('result-badge').textContent = assetsReady ? 'READY' : 'CODE ONLY';
-  $('empty-heading').textContent = assetsReady ? '계산 결과를 기다리고 있어요' : '예측 모델이 필요합니다';
-  $('empty-description').textContent = assetsReady ? '입력값을 채우고 예측을 실행하세요. source 값과 인장강도 보완 내역도 함께 확인할 수 있습니다.' : '현재는 입력 화면만 확인할 수 있습니다. 데이터와 학습 모델은 포함되어 있지 않습니다.';
+  inventory = data;
+  $('model-count').textContent = String(data.deployments.length);
+  $('rc-count').textContent = `RC targets available · ${data.source_targets.length}`;
+  $('run-name').textContent = `Model folder · ${data.run_name}`;
+  // Prefer the default model when present, otherwise open an available prediction.
+  if (revision === 0) {
+    const first = data.deployments[0];
+    if (first) {
+      for (const id of ['target', 'family', 'variant', 'group']) $(id).value = first[id];
+    } else if (data.source_targets.length) {
+      mode = 'source';
+      $('target').value = data.source_targets[0];
+    }
+  }
   refresh();
 }).catch(() => {
-  $('predict-button').disabled = true;
-  $('predict-button').textContent = '서버 연결 불가';
+  disconnected = true;
+  $('run-name').textContent = 'Check the connection to your local server.';
+  $('rc-count').textContent = 'RC status unknown';
+  refresh();
 });
+function showAvailability() {
+  const targets = inventory?.source_targets || [];
+  const deployments = inventory?.deployments || [];
+  const hasModels = targets.length + deployments.length > 0;
+  const match = config => ['target', 'family', 'variant', 'group'].every(id => config[id] === $(id).value);
+  assetsReady = mode === 'source' ? targets.includes($('target').value) : deployments.some(match);
+  const loading = !inventory && !disconnected;
+  const rcNeedsData = mode === 'source' && !assetsReady && inventory?.source_families?.[$('target').value];
+  const state = disconnected ? 'Server unavailable' : loading ? 'Checking models…'
+    : rcNeedsData ? 'RC reference data required' : hasModels ? 'Model unavailable' : 'No trained models found';
+  $('predict-button').disabled = busy || !assetsReady;
+  $('predict-button').textContent = busy ? 'Calculating…' : assetsReady ? 'Run prediction →' : state;
+  if (!lastResult) $('result-badge').textContent = assetsReady ? 'READY' : loading ? 'WAIT' : 'UNAVAILABLE';
+  setVisible('asset-note', !assetsReady);
+  setVisible('training-help', !!inventory && !hasModels && !rcNeedsData);
+  const options = rcNeedsData
+    ? 'RC-only predictions require the original data/RC.csv to check input ranges.'
+    : deployments.length ? 'Available model · ' + ['group', 'target', 'variant', 'family'].map(id => deployments[0][id]).join(' / ')
+    : targets.length ? `Choose ${targets.join(' or ')} on the RC source prediction tab.`
+    : 'Start the app with --run followed by the folder containing your trained models.';
+  $('asset-note').textContent = inventory ? options : state;
+  $('empty-heading').textContent = assetsReady ? 'Ready to predict' : state;
+  $('empty-description').textContent = assetsReady
+    ? 'Enter the properties of one specimen or use a CSV file for a batch.'
+    : rcNeedsData ? 'Restore data/RC.csv in the selected model folder and refresh this page.'
+    : hasModels ? 'Select an available model in Model settings.'
+    : disconnected ? 'Restart the local server and refresh this page.'
+    : loading ? 'Checking for trained models…' : 'You can explore example inputs before training.';
+}
 for (const [name, title, unit, example, kind] of fields) {
   const label = document.createElement('label'); label.dataset.kind = kind;
   label.append(document.createTextNode(title));
   const badge = document.createElement('span'); badge.textContent = unit; label.append(badge);
   const input = document.createElement('input'); input.id = name; input.type = 'number'; input.step = 'any';
-  input.placeholder = example === '' ? '미입력 시 고정식' : `예: ${example}`;
+  input.placeholder = example === '' ? 'Auto-estimate' : `e.g. ${example}`;
   label.append(input); $('fields').append(label);
 }
 function unit() { return $('target').value === 'Vu_kN' ? 'kN' : 'MPa'; }
@@ -43,9 +80,10 @@ function active(button, value) { $(button).classList.toggle('active', value); $(
 function invalidate() {
   revision++; lastResult = null;
   setVisible('result-content', false); setVisible('empty-result', true); setVisible('batch-result', false);
-  setVisible('error', false); $('result-badge').textContent = assetsReady ? 'READY' : 'CODE ONLY';
+  setVisible('error', false); showAvailability();
 }
 function refresh() {
+  showAvailability();
   const sfrc = mode === 'sfrc';
   active('sfrc-tab', sfrc); active('source-tab', !sfrc);
   active('single-tab', inputMode === 'single'); active('batch-tab', inputMode === 'batch');
@@ -58,15 +96,20 @@ function refresh() {
   }
   setVisible('source-control', sfrc && $('variant').value === 'HTL');
   setVisible('manual-note', manual());
+  setVisible('batch-note', manual());
+  $('csv-text').placeholder = batchFields().map(f => f[0]).concat(manual() ? ['source_pred', 'source_unit'] : []).join(',');
   document.querySelector('.manual-field').classList.toggle('hidden', !manual());
   $('source-value').required = manual() && inputMode === 'single';
   $('source-value').disabled = !manual() || inputMode === 'batch';
   $('source-unit').textContent = unit();
-  $('scope-pill').textContent = !assetsReady ? 'SOURCE CODE ONLY' : (sfrc ? '저장된 SFRC 모델' : '고정 RC source 모델');
-  const family = $('target').value === 'Vu_kN' ? 'ET' : 'GBT';
+  $('scope-pill').textContent = !assetsReady ? 'Unavailable' : (sfrc ? 'Trained SFRC model' : 'Fixed RC source model');
+  const family = inventory?.source_families?.[$('target').value];
   $('source-description').textContent = sfrc && $('variant').value === 'TO'
-    ? 'TO는 RC source prediction을 사용하지 않습니다.'
-    : `선택 응답의 고정 RC source는 ${family}입니다. ${sfrc ? 'Target learner와 별개로 유지됩니다.' : 'RC 공통 입력 5개로 직접 예측합니다.'}`;
+    ? 'Target-only models use SFRC inputs without an RC prediction.'
+    : family ? `RC source model · ${family}. ${!sfrc ? 'The RC model uses the five base inputs.' :
+      manual() ? 'Your value replaces the automatic prediction for this experiment.' :
+      'Its prediction is an extra input to the SFRC model.'}`
+    : 'RC training selects the model with the lowest mean CEI for each target.';
   setVisible('tensile-note', sfrc && $('group').value === 'Group2');
   setVisible('single-input', inputMode === 'single'); setVisible('batch-input', inputMode === 'batch');
 }
@@ -91,7 +134,7 @@ $('csv-file').addEventListener('change', async event => {
   const file = event.target.files[0]; if (!file) return;
   const requestRevision = revision;
   try {
-    if (file.size > 2 * 1024 * 1024) throw Error('CSV 파일은 2 MiB 이하여야 합니다.');
+    if (file.size > 2 * 1024 * 1024) throw Error('CSV files must be 2 MiB or smaller.');
     const text = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer());
     if (requestRevision !== revision) return;
     $('csv-text').value = text; $('file-status').textContent = `${file.name} · ${(file.size / 1024).toFixed(1)} KiB`;
@@ -102,8 +145,11 @@ function download(text, name) {
   const link = document.createElement('a'); link.href = url; link.download = name; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+function batchFields() {
+  return fields.filter(([name]) => !$(name).parentElement.classList.contains('hidden'));
+}
 $('template').addEventListener('click', () => {
-  const selected = fields.filter(([, , , , kind]) => kind === 'base' || (mode === 'sfrc' && (kind === 'fiber' || $('group').value === 'Group2')));
+  const selected = batchFields();
   const names = selected.map(f => f[0]), values = selected.map(f => f[3]);
   if (manual()) {names.push('source_pred', 'source_unit'); values.push(unit() === 'kN' ? 70 : 1.8, unit());}
   download(names.join(',') + '\n' + values.join(',') + '\n', `${mode}_${manual() ? 'manual' : 'auto'}_${$('target').value}_example.csv`);
@@ -117,14 +163,14 @@ function render(result) {
   const row = result.rows[0]; $('result-badge').textContent = 'COMPLETE';
   $('result-label').textContent = `${row.model} / ${row.group || 'RC BASE 5'} / ${row.target}`;
   $('prediction-number').textContent = fmt(row.predicted); $('prediction-unit').textContent = row.output_unit;
-  $('preview-label').textContent = result.count > 1 ? `${result.count}행 계산 완료 · 위 값은 첫 번째 행` : '입력한 1개 시험체의 예측값';
+  $('preview-label').textContent = result.count > 1 ? `Showing the first of ${result.count} predictions.` : 'Prediction for one specimen';
   $('details').replaceChildren();
-  const details = [['Source 방식', row.source_mode === 'manual' ? '수동 입력 (실험)' : row.source_mode === 'not_used' ? '미사용 (TO)' : '고정 모델 자동 계산']];
-  if (row.source_pred != null) details.push(['사용한 source', `${fmt(row.source_pred)} ${row.output_unit}`]);
-  if (row.source_pred_auto != null) details.push(['자동 source 기준값', `${fmt(row.source_pred_auto)} ${row.output_unit}`]);
-  if (row.RI != null) details.push(['계산된 RI', fmt(row.RI)]);
+  const details = [['Source mode', row.source_mode === 'manual' ? 'Manual override' : row.source_mode === 'not_used' ? 'Unused (TO)' : 'Automatic (fixed RC model)']];
+  if (row.source_pred != null) details.push(['Source value used', `${fmt(row.source_pred)} ${row.output_unit}`]);
+  if (row.source_pred_auto != null) details.push(['Automatic RC prediction', `${fmt(row.source_pred_auto)} ${row.output_unit}`]);
+  if (row.RI != null) details.push(['Calculated RI', fmt(row.RI)]);
   for (const prop of ['fsp_MPa', 'fr_MPa']) if (row[prop + '_origin'] && row[prop + '_origin'] !== 'not_used') details.push([prop, `${fmt(row[prop])} MPa · ${row[prop + '_origin']}`]);
-  details.push(['개별 입력 범위', row.outside_marginal_training_range || '범위 안 (조합 적합성 별도)']);
+  details.push(['Input ranges', row.outside_marginal_training_range || 'All within range individually']);
   for (const [title, value] of details) { const div = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = title; dd.textContent = value; div.append(dt, dd); $('details').append(div); }
   $('warnings').replaceChildren();
   for (const message of result.warnings) { const p = document.createElement('p'); p.className = 'notice'; p.textContent = message; $('warnings').append(p); }
@@ -135,14 +181,14 @@ function render(result) {
     const tr = document.createElement('tr');
     for (const c of columns) {const th = document.createElement('th'); th.textContent = c; tr.append(th);} $('table-head').append(tr);
     for (const record of result.rows) {const tr = document.createElement('tr'); for (const c of columns) {const td = document.createElement('td'); td.textContent = fmt(record[c]); tr.append(td);} $('table-body').append(tr);}
-    $('table-count').textContent = `${result.count}행 중 ${result.preview_count}행 미리보기 · CSV에는 전체 행 저장`;
+    $('table-count').textContent = `Showing ${result.preview_count} of ${result.count} rows. The CSV includes all rows.`;
   }
 }
 $('prediction-form').addEventListener('submit', async event => {
   event.preventDefault(); if (busy) return;
-  if (!assetsReady) { showError('현재 공개본에는 데이터와 학습 모델이 없어 예측을 실행할 수 없습니다.'); return; }
+  if (!assetsReady) { showError('Check that the selected model is in the model folder.'); return; }
   invalidate(); const requestRevision = revision; busy = true;
-  $('predict-button').disabled = true; $('predict-button').textContent = '계산 중…';
+  $('predict-button').disabled = true; $('predict-button').textContent = 'Calculating…';
   const options = {mode, target: $('target').value};
   if (mode === 'sfrc') Object.assign(options, {family: $('family').value, variant: $('variant').value, group: $('group').value, source_mode: manual() ? 'manual' : 'auto'});
   let payload = {options};
@@ -158,9 +204,9 @@ $('prediction-form').addEventListener('submit', async event => {
     const response = await fetch('/api/predict', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Session-Token': token}, body: JSON.stringify(payload)});
     const result = await response.json();
     if (requestRevision !== revision) return;
-    if (!response.ok) throw Error(result.error || '예측에 실패했습니다.');
+    if (!response.ok) throw Error(result.error || 'Prediction failed.');
     render(result);
   } catch (e) { if (requestRevision === revision) showError(e.message); }
-  finally { busy = false; $('predict-button').disabled = !assetsReady; $('predict-button').textContent = assetsReady ? '예측 실행 →' : '예측 불가 · 모델 미포함'; }
+  finally { busy = false; showAvailability(); }
 });
 refresh();
