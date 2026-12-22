@@ -2,7 +2,7 @@
 
 ## Train and predict with your own beam data
 
-Use two CSV files to train reinforced concrete (RC) source models and steel fiber-reinforced concrete (SFRC) target models. The software selects the RC models by composite error index (CEI), trains the SFRC models and saves them locally for predictions. You can compare target-only learning (TO) with heterogeneous transfer learning (HTL) on matched test sets.
+Use two CSV files to train reinforced concrete (RC) source models and steel fiber-reinforced concrete (SFRC) target models. The software selects the RC models by composite error index (CEI), trains the SFRC models and saves them locally for predictions. You can compare target-only learning (TO) with heterogeneous transfer learning (HTL) on matched test sets. You can also export specimen-level SHAP values and model-specific feature importance (step 6).
 
 [Prepare your data](data/README.md) · [Standalone RC selection](rc_training/README.md)
 
@@ -41,6 +41,7 @@ Models train on the CPU. If an import reports a missing OpenMP runtime, install 
 python train.py --demo --check
 python train.py --demo --fit --out runs/demo
 python predict_new.py --run runs/demo --input examples/SFRC_predict.csv --output outputs/demo.csv
+python explain_shap.py --run runs/demo --repeat 0 --out outputs/demo_shap
 python app.py --run runs/demo
 ```
 
@@ -122,6 +123,30 @@ python train.py --fit --full-study --folds data/RC_fold_assignments.csv --seed 2
 ```
 
 The SFRC split schedule is generated from the data, input order, study labels and seed. Use the saved assignments and seed schedule to check repeat runs. For new data without predefined RC folds, omit `--folds`.
+
+## 6. Export SHAP values and feature importance
+
+Start with a completed SFRC run you trust. The command works with either the standard fit in step 3 or a run that also includes evaluation. If you have an earlier installation, first rerun `python -m pip install -r requirements.txt`.
+
+```bash
+python explain_shap.py --run runs/my_models --repeat 0 --out outputs/shap_r0
+```
+
+For the example in step 2, replace `runs/my_models` with `runs/demo`. Choose a new output directory for every export. These files contain specimen information. Keep them private.
+
+| File | Contents |
+| --- | --- |
+| `shap_values.csv` | One row per specimen, model and predictor. Includes `Record_ID`, the input value, signed SHAP value, base value and prediction. |
+| `feature_importance.csv` | One row per predictor and model. Includes `mean_abs_shap`, `normalized_importance`, descending `rank` and the number of specimens explained. |
+| `metadata.json` | Selected repeat, seed, training and test counts, tuning choices, source sample, SHAP settings and whether the predictions were checked against a saved evaluation. |
+
+**SFRC models (Sections 4.3–4.4).** The command uses one random holdout and the entire training pool for that split. With 227 rows, this gives 159 training and 68 test specimens. It tunes and refits four HTL-XGB models inside the training pool, then explains the same test rows for both groups and both responses. Each model uses its response-specific RC prediction as one input. Group 2 also includes the two measured or completed tensile properties. No all-data SFRC model is used. If the run includes the corresponding full-pool random evaluation, the export checks IDs and predictions against it.
+
+**RC model.** The fifth explanation uses the locked RC nominal-strength model with its five original predictors. The default sample is its own fitting data (`RC_fit`), so these are in-sample explanations. To explain that fixed model on the same held-out SFRC specimens, add `--source-sample sfrc-test`. Use this option if a reused source run lacks the matching RC reference CSV. The Group 2 nominal-strength rows serve both comparisons in Section 4.4.
+
+**Reading the results.** Filter by `model`, `group` and `target`. Within each specimen, add the base value once to the sum of signed contributions to recover the prediction in kN or MPa. The exporter checks this identity within numerical tolerance. For each predictor, average the absolute SHAP values over the explained rows and divide by the largest such mean in the same model. The largest score is 1. If all contributions are zero, all scores are 0. Ties share the best tied rank. Correlated predictors can share information, so these scores describe the fitted model and do not establish physical causes.
+
+**Reproducibility.** Use a zero-based `--repeat` within the run's repeat count (normally 0–24). The default of 0, RC fitting sample and tree-path-dependent Tree SHAP on raw regression outputs are explicit choices for new analyses. The manuscript does not identify the historical repeat, exact RC explanation sample or explainer settings. These defaults do not guarantee identical published values. This command writes numerical results only.
 
 ## How the models are selected
 

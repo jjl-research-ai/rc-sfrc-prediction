@@ -75,8 +75,8 @@ def _check_variation(values, target, context):
                          "training shares for inner validation.")
 
 
-def validate_evaluation(df, cfg):
-    """Check every planned split without fitting. Fail before any partial evaluation."""
+def validate_evaluation(df, cfg, *, only_repeat=None):
+    """Check the planned splits, or just one repeat when explaining a single fit."""
     shares = cfg["availabilities"]
     if (cfg["repeats"] < 1 or not cfg["split_modes"] or cfg["inner_folds"] < 2
             or not 0 < cfg["training_pool_share"] < 1):
@@ -87,7 +87,12 @@ def validate_evaluation(df, cfg):
     if df.Record_ID.isna().any() or not df.Record_ID.astype(str).is_unique:
         raise ValueError("Every SFRC Record_ID must be present and unique.")
     responses = {t: df[t].to_numpy(dtype=float) for t in cfg["targets"]}
-    for mode, rep in product(cfg["split_modes"], range(cfg["repeats"])):
+    repeats = range(cfg["repeats"])
+    if only_repeat is not None:
+        if only_repeat not in repeats:
+            raise ValueError(f"Choose a repeat from 0 to {cfg['repeats'] - 1}.")
+        repeats = [only_repeat]
+    for mode, rep in product(cfg["split_modes"], repeats):
         previous = np.empty(0, dtype=int)
         reference = None
         for share in shares:
@@ -136,15 +141,24 @@ def _metrics(actual, predicted):
                 overprediction_rate=(err > 0).mean())
 
 
+def evaluation_seed(cfg, mode, repeat, fraction, target):
+    return seed(cfg["seed"], "FixedTestPrimary", mode, repeat, float(fraction), target, "target_estimator")
+
+
+def evaluation_matrix(arrays, target, group, variant):
+    """Use the same column order and response-specific RC value for scoring and SHAP."""
+    names = feature_names(group, variant)
+    columns = ["__source_" + target if f == "source_pred" else f for f in names]
+    return np.column_stack([arrays[c] for c in columns]).astype(float, copy=False)
+
+
 def _fit_pair(arrays, target, group, family, tr, te, folds, rs, grid):
     """Keep the same seed and folds but select each variant's own winner."""
     y = arrays[target]
     result = []
     with threadpool_limits(limits=1):
         for variant in ("TO", "HTL"):
-            columns = ["__source_" + target if f == "source_pred" else f
-                       for f in feature_names(group, variant)]
-            X = np.column_stack([arrays[c] for c in columns])
+            X = evaluation_matrix(arrays, target, group, variant)
             fitted, winner, scores = fit_selected(X[tr], y[tr], family, folds, rs, grid)
             pred = np.asarray(fitted.predict(X[te]), dtype=float)
             metrics = _metrics(y[te], pred)
@@ -236,7 +250,7 @@ def evaluate(df, cfg, out):
                 roles.writerows((*scope, ids[i], studies[i], outer[i], labels[i], signature)
                                 for i in range(len(df)))
                 jobs = ((arrays, t, g, f, tr, te, folds,
-                         seed(cfg["seed"], "FixedTestPrimary", *scope, t, "target_estimator"),
+                         evaluation_seed(cfg, *scope, t),
                          cfg["candidates"][f]) for t, g, f in pairs)
                 results = ((_fit_pair(*args) for args in jobs) if workers == 1 else
                            parallel(delayed(_fit_pair)(*args) for args in jobs))
