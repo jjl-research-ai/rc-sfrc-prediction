@@ -1,0 +1,134 @@
+{
+  "seed": 20261017,
+  "targets": [
+    "Vu_kN",
+    "tau_u_MPa"
+  ],
+  "groups": [
+    "Group1",
+    "Group2"
+  ],
+  "availabilities": [
+    0.1,
+    0.2,
+    0.3,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9,
+    1.0
+  ],
+  "split_modes": [
+    "random",
+    "study"
+  ],
+  "repeats": 25,
+  "inner_folds": 3,
+  "training_pool_share": 0.7,
+  "candidates": {
+    "ET": [
+      {},
+      {
+        "min_samples_leaf": 2
+      },
+      {
+        "min_samples_leaf": 4
+      },
+      {
+        "max_features": 0.7
+      },
+      {
+        "max_features": 0.7,
+        "min_samples_leaf": 2
+      },
+      {
+        "max_features": 0.7,
+        "min_samples_leaf": 4
+      }
+    ],
+    "RF": [
+      {},
+      {
+        "min_samples_leaf": 2
+      },
+      {
+        "min_samples_leaf": 4
+      },
+      {
+        "max_features": 0.7
+      },
+      {
+        "max_features": 0.7,
+        "min_samples_leaf": 2
+      },
+      {
+        "max_features": 0.7,
+        "min_samples_leaf": 4
+      }
+    ],
+    "XGB": [
+      {},
+      {
+        "n_estimators": 200,
+        "max_depth": 2,
+        "learning_rate": 0.05
+      },
+      {
+        "n_estimators": 200,
+        "max_depth": 2,
+        "learning_rate": 0.1
+      },
+      {
+        "n_estimators": 200,
+        "max_depth": 4,
+        "learning_rate": 0.05
+      },
+      {
+        "n_estimators": 200,
+        "max_depth": 4,
+        "learning_rate": 0.1
+      },
+      {
+        "n_estimators": 200,
+        "max_depth": 6,
+        "learning_rate": 0.1
+      }
+    ],
+    "GBT": [
+      {},
+      {
+        "max_leaf_nodes": 7,
+        "min_samples_leaf": 2
+      },
+      {
+        "max_leaf_nodes": 15,
+        "min_samples_leaf": 2,
+        "l2_regularization": 1.0
+      },
+      {
+        "max_leaf_nodes": 15,
+        "min_samples_leaf": 5
+      },
+      {
+        "max_leaf_nodes": 31,
+        "min_samples_leaf": 5,
+        "l2_regularization": 1.0
+      },
+      {
+        "max_iter": 200,
+        "learning_rate": 0.05,
+        "max_leaf_nodes": 15,
+        "min_samples_leaf": 2,
+        "l2_regularization": 1.0
+      }
+    ]
+  },
+  "selection_metric": "mean_inner_validation_R2",
+  "tie_breaker": "Higher mean R2, then lower mean RMSE, then lower candidate index; exact floating-point ties.",
+  "fixed_equations": {
+    "fsp_MPa": "TR_SPLIT",
+    "fr_MPa": "TADEPALLI"
+  }
+}
