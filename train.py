@@ -104,18 +104,19 @@ def table_bytes(df):
 def prepare_rc(args, cfg):
     beams = read_beams(args.rc, "RC")
     ledger = rc_folds(beams, args.folds, cfg["seed"])
-    rc_data, assignment = table_bytes(beams), table_bytes(ledger)
-    hashes = [hashlib.sha256(b).hexdigest() for b in (rc_data, assignment)]
-    protocol = rc.configuration(hashes)
     rule = "Shuffled five-fold KFold" if not args.folds else "Provided Record_ID assignments"
-    protocol.update(origin="RC-only CEI training on user-supplied data" if not args.demo else "Synthetic demo",
-                    selection=dict(rc.SELECTION, fold_assignment=rule),
-                    original_csv_sha256=sha(args.rc), fold_seed=cfg["seed"] if not args.folds else None)
-    if args.folds:
-        protocol["provided_fold_file_sha256"] = sha(args.folds)
     print(f"RC: {len(beams)} rows. {rule}. Validation sizes: "
           f"{ledger.fold.value_counts().sort_index().tolist()}.")
     if args.fit:
+        # Capture estimator versions and parameters only when fitting.
+        rc_data, assignment = table_bytes(beams), table_bytes(ledger)
+        hashes = [hashlib.sha256(b).hexdigest() for b in (rc_data, assignment)]
+        protocol = rc.configuration(hashes)
+        protocol.update(origin="RC-only CEI training on user-supplied data" if not args.demo else "Synthetic demo",
+                        selection=dict(rc.SELECTION, fold_assignment=rule),
+                        original_csv_sha256=sha(args.rc), fold_seed=cfg["seed"] if not args.folds else None)
+        if args.folds:
+            protocol["provided_fold_file_sha256"] = sha(args.folds)
         print("Selecting a separate source for each response by mean five-fold CEI.", flush=True)
         indexed = beams.set_index("Record_ID")[BASE + list(rc.TARGETS)]
         labels = ledger.set_index("Record_ID").loc[indexed.index, "fold"]
@@ -213,7 +214,7 @@ def main(argv=None):
     else:
         prepare_rc(args, cfg)
     if not args.fit:
-        print("Validation passed. No models were fitted or loaded and no run files were written.")
+        print("Validation passed. No models were fitted or loaded and no run files were written. Fit dependencies are checked separately at training time.")
         return
     if args.rc_only:
         print(f'RC source run complete. Start the interface with python app.py --run "{out}"')

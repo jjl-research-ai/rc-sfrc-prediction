@@ -1,7 +1,7 @@
 """Select RC source models by mean fold CEI, independently for each response.
 
 Reconstruction of the recorded RC protocol (manuscript §2.1 and Appendices A, C).
-The original fold cutoffs are unknown. Supply the recorded assignments by ID.
+Supply the recorded fold assignments by ID to preserve the original RC groups.
 Only the RC specimen and assignment CSVs are read. No stored performance,
 predictions, fitted models or SFRC data are inputs to selection.
 

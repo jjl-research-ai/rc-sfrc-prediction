@@ -13,7 +13,6 @@ from sklearn.ensemble import ExtraTreesRegressor, HistGradientBoostingRegressor,
 from sklearn.metrics import r2_score
 from sklearn.model_selection import GroupKFold, KFold
 from threadpoolctl import threadpool_limits
-from xgboost import XGBRegressor
 
 from rc_sfrc.preprocessing import BASE, FIBER, TENSILE, sha
 from rc_sfrc.settings import TARGET_FAMILIES
@@ -34,8 +33,11 @@ def feature_names(group, variant):
 def estimator(family, state):
     if family == "GBT":
         return HistGradientBoostingRegressor(random_state=state, early_stopping="auto")
-    constructor = {"ET": ExtraTreesRegressor, "RF": RandomForestRegressor,
-                   "XGB": XGBRegressor}[family]
+    if family == "XGB":
+        # Data validation and RF-only checks can run before installing XGBoost.
+        from xgboost import XGBRegressor
+        return XGBRegressor(random_state=state, n_jobs=1)
+    constructor = {"ET": ExtraTreesRegressor, "RF": RandomForestRegressor}[family]
     return constructor(random_state=state, n_jobs=1)
 
 
