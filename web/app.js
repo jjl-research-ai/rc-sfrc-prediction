@@ -157,6 +157,31 @@ $('template').addEventListener('click', () => {
 $('download').addEventListener('click', () => { if (lastResult) download(lastResult.csv, `predictions_${mode}_${$('target').value}.csv`); });
 function showError(message) { $('error').textContent = message; setVisible('error', true); }
 function fmt(value) { return typeof value === 'number' ? value.toLocaleString('en-US', {maximumFractionDigits: 4}) : String(value ?? '—'); }
+function previewScale(rows) {
+  const values = rows.map(row => row.predicted);
+  if (!values.every(Number.isFinite) || !rows.every(row => row.output_unit === rows[0].output_unit)) return null;
+  // Normalize first so even opposite-sign extremes have a finite span.
+  const low = Math.min(0, ...values), high = Math.max(0, ...values);
+  const peak = Math.max(-low, high);
+  if (!peak) return () => 50;
+  const start = low / peak, span = high / peak - start;
+  return value => 100 * ((value / peak - start) / span);
+}
+function predictionBar(value, position) {
+  const zero = position(0), end = position(value);
+  const track = document.createElement('span');
+  track.className = 'prediction-track';
+  track.setAttribute('aria-hidden', 'true'); // The adjacent cell text gives the signed value.
+  const bar = document.createElement('span');
+  bar.className = value < 0 ? 'prediction-bar negative' : 'prediction-bar';
+  bar.style.left = Math.min(zero, end) + '%';
+  bar.style.width = Math.abs(end - zero) + '%';
+  const axis = document.createElement('span');
+  axis.className = 'prediction-zero';
+  axis.style.left = zero + '%';
+  track.append(bar, axis);
+  return track;
+}
 function render(result) {
   lastResult = result;
   setVisible('empty-result', false); setVisible('result-content', true);
@@ -174,14 +199,40 @@ function render(result) {
   for (const [title, value] of details) { const div = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = title; dd.textContent = value; div.append(dt, dd); $('details').append(div); }
   $('warnings').replaceChildren();
   for (const message of result.warnings) { const p = document.createElement('p'); p.className = 'notice'; p.textContent = message; $('warnings').append(p); }
-  setVisible('batch-result', result.count > 1);
-  if (result.count > 1) {
+  const showBatch = inputMode === 'batch' || result.count > 1;
+  setVisible('batch-result', showBatch);
+  if (showBatch) {
+    const position = previewScale(result.rows);
     const columns = ['Record_ID','b_mm','d_mm','predicted','output_unit','source_pred','source_mode','outside_marginal_training_range'].filter(c => c in row);
     $('table-head').replaceChildren(); $('table-body').replaceChildren();
     const tr = document.createElement('tr');
-    for (const c of columns) {const th = document.createElement('th'); th.textContent = c; tr.append(th);} $('table-head').append(tr);
-    for (const record of result.rows) {const tr = document.createElement('tr'); for (const c of columns) {const td = document.createElement('td'); td.textContent = fmt(record[c]); tr.append(td);} $('table-body').append(tr);}
-    $('table-count').textContent = `Showing ${result.preview_count} of ${result.count} rows. The CSV includes all rows.`;
+    for (const c of columns) {
+      const th = document.createElement('th');
+      th.scope = 'col'; th.textContent = c; tr.append(th);
+    }
+    $('table-head').append(tr);
+    for (const record of result.rows) {
+      const line = document.createElement('tr');
+      for (const c of columns) {
+        const td = document.createElement('td');
+        if (c === 'predicted' && position) {
+          td.append(predictionBar(record.predicted, position));
+          td.title = `${record.predicted} ${record.output_unit}`;
+        }
+        td.append(document.createTextNode(fmt(record[c])));
+        line.append(td);
+      }
+      $('table-body').append(line);
+    }
+    const note = position ? ` Bars share one scale in ${row.output_unit} across the preview. The vertical line marks zero.` : '';
+    const count = result.count === 1 ? 'Showing the only row in the CSV.'
+      : `Showing ${result.preview_count} of ${result.count} rows. The CSV includes all rows.`;
+    $('table-count').textContent = count + note;
+    const scroll = document.querySelector('.table-scroll');
+    scroll.tabIndex = 0;
+    scroll.setAttribute('role', 'region');
+    scroll.setAttribute('aria-label', 'Batch predictions');
+    scroll.setAttribute('aria-describedby', 'table-count');
   }
 }
 $('prediction-form').addEventListener('submit', async event => {

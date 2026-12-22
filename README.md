@@ -1,12 +1,12 @@
 # Evaluating prediction-based knowledge transfer for shear capacity estimation in steel fiber-reinforced concrete beams without stirrups
 
-**Manuscript workflow.** See [the study protocol](#run-the-manuscript-protocol) and [the table and figure guide](#table-and-figure-guide). The primary comparison uses **Group 1** without tensile strengths. **Group 2** adds measured or estimated splitting tensile and peak flexural strengths as a sensitivity analysis. The prediction interface and some figures default to Group 2. Select Group 1 explicitly for the primary analysis.
+## Train and predict with your own beam data
 
-Train two reinforced concrete (RC) source models and use their predictions to estimate the shear response of steel fiber reinforced concrete (SFRC) beams. The default workflow needs two CSV files with measured responses. It creates the folds, selects the source models by CEI, prepares the SFRC data and saves models for local prediction. You can run it without editing Python or JSON.
+Use two CSV files to train reinforced concrete (RC) source models and steel fiber-reinforced concrete (SFRC) target models. The software selects the RC models by composite error index (CEI), trains the SFRC models and saves them locally for predictions. You can compare target-only learning (TO) with heterogeneous transfer learning (HTL) on matched test sets.
 
 [Prepare your data](data/README.md) · [Standalone RC selection](rc_training/README.md)
 
-This repository includes source code, blank templates and synthetic examples. Experimental data, fitted models and study results are excluded. A run on your own data produces new models and estimates. The predictions are for research use and have no design resistance calibration.
+The repository includes input templates and synthetic examples. You supply the measurements. Experimental records, trained models and scripts for preparing publication figures and tables are excluded. Results depend on your data and are intended for research. The models have no design resistance calibration.
 
 ## 1. Install once
 
@@ -33,7 +33,7 @@ python -m pip install -r requirements.txt
 python -m pip check
 ```
 
-The requirements include the plotting libraries. The workflow runs on CPU. If an import reports a missing OpenMP runtime, install the OpenMP runtime for your platform before continuing.
+Models train on the CPU. If an import reports a missing OpenMP runtime, install the OpenMP runtime for your platform before continuing.
 
 ## 2. Try the synthetic example
 
@@ -67,10 +67,12 @@ The first command validates the inputs without fitting or writing a run. It does
 
 ## 4. Predict new specimens
 
-Leave the measured responses out of prediction files. Use the example headers. The command below uses the default SFRC settings of Group 2, HTL, XGB and shear capacity. The second example uses the locked RC model for nominal shear strength.
+Use the headers in [SFRC_predict.csv](examples/SFRC_predict.csv) or [RC_predict.csv](examples/RC_predict.csv). Replace the example rows with new specimens. Omit measured responses. In the local app, upload a CSV to compare predicted values in the batch preview and download all predictions.
+
+The first command selects **Group 1** (the primary input set) for SFRC shear capacity with HTL and XGB. It needs no tensile strengths. The CLI and local app default to **Group 2**, which uses measured or estimated splitting tensile and peak flexural strengths. The second command uses the RC model alone to estimate nominal shear strength.
 
 ```bash
-python predict_new.py --run runs/my_models --input examples/SFRC_predict.csv --output outputs/sfrc.csv
+python predict_new.py --run runs/my_models --group Group1 --input examples/SFRC_predict.csv --output outputs/sfrc.csv
 python predict_new.py --run runs/my_models --mode source --target tau_u_MPa --input examples/RC_predict.csv --output outputs/rc.csv
 ```
 
@@ -87,14 +89,13 @@ HTL computes the RC value automatically. For a sensitivity check only, `--source
 
 The interface runs on the local machine at `http://127.0.0.1:8765` by default. Add `--port 8766` if that port is occupied or `--no-browser` to start the server without opening a tab.
 
-## 5. Evaluate and plot
+## 5. Compare models on held-out data
 
 Use a separate run for evaluation. Start with two repeats to check the workflow. To avoid fitting RC again, reuse a trusted run you created in step 3.
 
 ```bash
 python train.py --source-run runs/my_models --check --evaluate --repeats 2 --shares 0.6 1
 python train.py --source-run runs/my_models --fit --evaluate --repeats 2 --shares 0.6 1 --out runs/pilot
-python plot_target.py --results runs/pilot --out outputs/figures --learning-curves
 ```
 
 For 25 matched random holdouts with the full training pool, use `--evaluate` without the pilot options. To evaluate both random and study-disjoint splits, supply study identifiers and add `--split-mode both`. The study protocol keeps every held-out study outside its training pool. The examples below use the original two input files.
@@ -102,7 +103,6 @@ For 25 matched random holdouts with the full training pool, use `--evaluate` wit
 ```bash
 python train.py --check --evaluate
 python train.py --fit --evaluate --out runs/random25
-python plot_target.py --results runs/random25 --out outputs/random25
 ```
 
 The full grid uses 25 repeats, two split protocols and ten fractions from 10% to 100% of the training pool. It adds Extra Trees (ET) to evaluation. This amounts to 8,000 paired comparisons before aggregating across repeats and can take substantial CPU time. Check the grid before starting. Increase `--workers` only if sufficient CPU and memory are available.
@@ -110,52 +110,18 @@ The full grid uses 25 repeats, two split protocols and ten fractions from 10% to
 ```bash
 python train.py --check --full-study
 python train.py --fit --full-study --workers 2 --out runs/full
-python plot_target.py --results runs/full --split-mode study --group Group2 --target Vu_kN --learning-curves --out outputs/study
 ```
 
-ET is available for evaluation through `--with-et` or `--full-study`. The interface and plots use XGB, RF and GBT.
+ET is available for evaluation through `--with-et` or `--full-study`. The prediction interface offers XGB, RF and GBT. For study holdouts supply complete `Study_Key` values and enough independent studies for the inner folds. Use `--check` to validate the split schedule before fitting.
 
-### Run the manuscript protocol
-
-The preceding examples generate new RC folds. To use the study's recorded folds, place the original CSVs in `data/` under the names below. Retain the original row order, record IDs and study labels. Use the recorded RC assignments, indexed 0 through 4. These files are separate from the synthetic examples. The full grid includes both protocols at all ten training fractions. The manuscript summarizes the study-grouped validation at 100%.
+To reuse a recorded RC partition, keep the original row order and give both commands the same fold file. The example assumes a dataset suitable for both random and study holdouts.
 
 ```bash
-python train.py --check --full-study --rc data/RC.csv --sfrc data/SFRC.csv --folds data/RC_fold_assignments.csv --seed 20261017
-python train.py --fit --full-study --rc data/RC.csv --sfrc data/SFRC.csv --folds data/RC_fold_assignments.csv --seed 20261017 --out runs/manuscript
-python plot_target.py --results runs/manuscript --split-mode random --group Group2 --target Vu_kN --learning-curves --split-learning-curves --out outputs/manuscript
+python train.py --check --full-study --folds data/RC_fold_assignments.csv --seed 20261017
+python train.py --fit --full-study --folds data/RC_fold_assignments.csv --seed 20261017 --out runs/recorded
 ```
 
-Check the recorded RC validation sizes (163, 159, 160, 158, 154), the selected source families (ET for capacity and GBT for nominal shear strength) and the generated SFRC assignments against the study records. SFRC assignments are generated from the seed and the input order. The plot command uses saved results without fitting a model. For primary Group 1 plots, pass `--group Group1` and use a separate output directory.
-
-### Interpret the plots
-
-- `--learning-curves` follows the calculation in Fig. 7. For each training fraction, each tested beam contributes one mean prediction across its held-out appearances. R², RMSE and MAE are calculated across these beams with equal weight. The original random-split analysis covered 227 beams, each tested 2 to 14 times. The number of beams in a new run can vary. The files beginning with `Learning_specimen_averages_` include a `_data.csv` with the plotted scores, fractions and coverage. The endpoint uses the same calculation as the corresponding parity plot.
-- `--split-learning-curves` draws the mean of the metrics calculated separately on each test set. Shading shows one sample SD above and below the mean where available. These plots and their `_data.csv` files start with `Learning_split_mean_SD_`. Use split-level results to assess individual fits and paired comparisons.
-- Both options require at least two saved fractions. Use either option or both. A parity plot is always produced, using the largest saved training fraction unless `--availability` specifies another. The curves include all fractions. See `CAPTIONS.txt` and `figure_provenance.json` for the aggregation method and input files.
-
-### Table and figure guide
-
-Use the manuscript run above with the original data for study comparisons. The model-fitting procedure and split generation are unchanged. The commands below calculate diagnostics from the inputs or saved evaluation outputs. Each needs a new output directory. Keep the results private because some contain observed responses and individual predictions.
-
-```bash
-python manuscript_intervals.py --results runs/manuscript --out outputs/intervals
-python manuscript_errors.py --results runs/manuscript --out outputs/errors
-python manuscript_tensile.py --results runs/manuscript --out outputs/tensile
-python manuscript_equations.py --sfrc data/SFRC.csv --rc data/RC.csv --out outputs/references
-```
-
-| Location | Calculation and inputs |
-|---|---|
-| Section 2.1 and Appendix C | Compare the recorded RC fold assignments and CEI tables with the run under `source_selection/tables/`. CEI is averaged over the five folds with equal weights. |
-| Table 1, Section 2.2 and Fig. 13(b–f) | `manuscript_equations.py` scores each of the five reference equations once per beam and calculates the distances using the RC data. R8 and R20 are preliminary screens only. The ACI lower bound is a design reference. The residual-strength equation was not evaluated. |
-| Appendix B and R4 | `manuscript_tensile.py` compares candidate equations on all measured values (B1 and R4a), checks the completed inputs and ranks candidates using training measurements only (R4b). Preserve measured values and leave unavailable cells blank in the raw input. Full coverage of the two protocols and ten fractions requires `--full-study`. Reranking does not refit the Group 2 shear models. Their published inputs use the fixed equations. |
-| Figs. 7 and 8 | Use `--learning-curves` for Fig. 7 and the beam averages in `outputs/errors/` for Fig. 8. A beam tested several times contributes once after its predictions are averaged. |
-| Tables S1–S12 and S14–S17 | `manuscript_intervals.py` writes `supplement_random_intervals.csv` from the random test metrics in `tables/metrics_by_split.csv` for XGB, RF, GBT and ET. Supplement p. S1 uses untruncated limits equal to the mean ± t(0.975,24) × sample SD × sqrt(1/25 + 68/n), with n the number used for fitting at that fraction. |
-| Tables S18–S19 | Filter the split summaries and `tables/paired_HTL_minus_TO.csv` to study holdouts, full availability and XGB, RF or GBT. The corrected intervals use the mean test-to-training size ratio. |
-| Tables S20–S25 | Filter the paired file to random splits, capacity and the three main algorithms. Read `delta_mean`, the paired SD, corrected limits, wins, ties and the exploratory two-sided signed-rank p-value. The additional Holm-adjusted test in the code is separate from the pointwise intervals in the supplement. |
-| S13, S26–S27, Section 5.3 and R12–R13 | `manuscript_errors.py` compares the direct and converted predictions on matched test rows for S13. It uses beam averages for the Group 2 XGB error subgroups. The a/d = 2.0 exclusion in R12–R13 is applied during scoring only. |
-
-These commands provide the underlying calculations. Exact historical scores require the original records, folds, software and split checks. The single-split SHAP plots and the reply-specific permutation experiment are outside these commands. No experimental records, private review links or fitted estimators are distributed here.
+The SFRC split schedule is generated from the data, input order, study labels and seed. Use the saved assignments and seed schedule to check repeat runs. For new data without predefined RC folds, omit `--folds`.
 
 ## How the models are selected
 
@@ -164,7 +130,7 @@ These commands provide the underlying calculations. Exact historical scores requ
 3. **Final SFRC models.** Tune each of three families for two input groups, two responses and two variants with five-fold cross-validation. Use study groups when supplied, otherwise shuffled specimen folds. Select the highest mean validation R², breaking exact ties by lower mean RMSE and then candidate order. Refit on all SFRC data. These models serve predictions.
 4. **Independent fitting inside evaluation.** For each repeat, reserve about 30% for testing. Fractions refer to the remaining training pool. Keep the same test set across fractions and use nested training subsets. Pair TO and HTL on identical rows, folds and estimator seeds. Tune each variant within the training subset with up to three inner folds. Score only the outer test rows. Evaluation never loads the all-data SFRC models.
 
-For paired differences, positive R² and negative RMSE or MAE favor HTL. The output includes an approximate corrected 95% interval using `SD(differences) × sqrt(1/repeats + mean(n_test/n_train))` as the standard error. The corresponding corrected resampling t test has a separate Holm adjustment within each metric across the run, with 320 contrasts per metric on the full grid. The column `delta_mean` always uses HTL minus TO. In `improvement_mean`, the error signs are reversed so positive values always favor HTL.
+For paired differences (HTL minus TO), a positive change in R² or a negative change in RMSE or MAE favors HTL. The output includes an approximate corrected 95% interval using `SD(differences) × sqrt(1/repeats + mean(n_test/n_train))` as the standard error. The corresponding corrected resampling t test has a separate Holm adjustment within each metric across the run, with 320 contrasts per metric on the full grid. The column `delta_mean` always uses HTL minus TO. In `improvement_mean`, the error signs are reversed so positive values always favor HTL.
 
 The two-sided Wilcoxon signed-rank test omits exact zero differences. Treat its unadjusted p-values as exploratory because repeated test sets overlap and multiple comparisons are made. Single repeats and all-tie cases have no Wilcoxon p-value. The resampling calculation assigns 1 to an all-tie contrast with multiple repeats and leaves a constant nonzero difference untested.
 
@@ -194,9 +160,9 @@ Paths below are relative to your run directory. Keep the run private because it 
 | `tables/paired_HTL_minus_TO.csv` | Paired differences, intervals and exploratory tests |
 | `tables/outer_and_inner_assignments.csv.gz` and `tables/split_seed_schedule.csv` | Split membership and seeds |
 | `tables/inner_validation_scores.csv` and `tables/heldout_predictions.csv.gz` | Tuning records and predictions for each test set |
-| `tables/OOS_averaged_predictions_DIAGNOSTIC.csv.gz` | One mean held-out prediction per tested specimen and configuration for the parity plots and Fig. 7 learning curves |
+| `tables/OOS_averaged_predictions_DIAGNOSTIC.csv.gz` | One mean held-out prediction for each tested specimen and configuration |
 
-Preserve your raw CSV files, row order, any supplied folds, package versions and settings for repeat runs. The input files, assignments and original environment are needed to compare with historical results. This distribution provides the procedure and synthetic examples.
+Use the per-split scores for comparisons of single fits. For a specimen that appears in several test sets, the diagnostic file averages its held-out predictions. Scoring those averages gives a different result from averaging the test-set scores. Preserve the input files, row order, assigned folds, package versions and settings for repeat runs.
 
 ## Software checks
 

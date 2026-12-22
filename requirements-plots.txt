@@ -1,2 +1,0 @@
-# Backward-compatible alias for the complete environment.
--r requirements.txt
