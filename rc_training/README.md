@@ -29,7 +29,9 @@ python train_rc_cei.py --rc-csv data/RC.csv --folds source_selection/tables/RC_f
 | `data/RC.csv` | `Record_ID`, `b_mm`, `d_mm`, `a_over_d`, `fc_MPa`, `rho_pct`, `Vu_kN`, `tau_u_MPa` |
 | `source_selection/tables/RC_fold_assignments.csv` | `Record_ID`, `fold` (integer labels 0 through 4) |
 
-Use percentage points for `rho_pct` (2 for 2%). Each record must occur once in each file. The script aligns rows by ID and checks `Study_Key` when present in both tables. To repeat the recorded split, retain the original fold assignments. The material and geometry grouping thresholds are unavailable, and studies overlap across folds.
+Use percentage points for `rho_pct` (2 for 2%). Each record must occur once in each file. The script aligns rows by ID and checks `Study_Key` when present in both tables. To repeat the recorded split, retain the original fold assignments.
+
+The grouping check in Section 2.1 matched `b_mm`, `d_mm`, `a_over_d` and `rho_pct` exactly. Only for this check, `fc_MPa` was rounded to the nearest 1 MPa, with ties rounded upward. This reproduced all 703 recorded groups for the 794 RC beams. Model fitting used the original values. Each group stayed within one fold, although different groups from the same study could appear in different folds.
 
 ## Optional independent training run
 
