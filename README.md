@@ -49,13 +49,24 @@ Open the local address printed by the last command. Try a single beam or choose 
 
 ### Single-beam view (Fig. D1)
 
-After installation, run `python app.py` to open the interface shown in Fig. D1 and inspect the example inputs. The form recalculates the reinforcing index as you type. It leaves both prediction fields blank until you run a trained model.
+After installation, run `python app.py` to open Fig. D1. Without a model folder, the form shows [one precomputed example](examples/D1_example.json) for an illustrative beam. The RC source model (ET) predicted **111.27 kN**. The Group 2 SFRC model (HTL-XGB) used that estimate as an additional input and predicted **232.69 kN**. These values illustrate model use and do not measure test performance.
+
+Changing any input or model setting clears both example outputs. **Restore example** resets the form. The reinforcing index updates as you type. The example does not enable prediction or CSV export. Opening a trained run hides the example outputs. Select **Predict** to calculate results with that run.
 
 ```bash
 python app.py --run runs/demo
 ```
 
 Use this command after fitting the synthetic example in step 2, or replace `runs/demo` with the path to your trained models. The starting configuration is Group 2, HTL-XGB, shear capacity. The example fiber volume fraction of 1.0% and aspect ratio of 65.0 give a reinforcing index of 0.65. The fields are editable. The source family shown before loading models describes the study configuration. The loaded run determines the actual source for each response and can select a different algorithm.
+
+**Reproducing the displayed capacities.** The Fig. D1 example used all 794 RC and 227 SFRC records in the v1.1 shear databases. To repeat this fit with those databases, export the two `Data` sheets in their original row order as described in step 3. Rename `Reference_ID` to `Study_Key` in both tables, `fc_prime_MPa` to `fc_MPa` in RC and `Lf_over_Df_reported` to `AR` in SFRC. Retain percentages and leave missing tensile strengths blank. Use the pinned dependencies and run the following commands.
+
+```bash
+python train.py --fit --deployment-cv study --seed 20261017 --out runs/d1
+python app.py --run runs/d1
+```
+
+Select **Predict** with the starting values unchanged. This fit used the default shuffled RC folds and five SFRC folds grouped by study. The shear capacity source was ET. The original RC fold assignments are needed to reproduce the manuscript's source selection across both responses. The synthetic demo in step 2 uses different data and produces different results.
 
 **Browse** lists available model configurations in the active run. **Load Models** refreshes that list. To use a different trusted folder, restart with `--run`. Predictions require a compatible model bundle. Select either shear capacity (kN) or nominal shear strength (MPa). Displayed outputs use two and three decimal places, respectively. Downloaded predictions retain the server precision. **Run** opens the full workspace for batch input and RC-only predictions. Select **Study view · Fig. D1** to return to the single-beam form.
 

@@ -34,6 +34,26 @@
     const ri = vf / 100 * ar;
     set('ri', Number.isFinite(ri) && vf >= 0 && vf <= 100 && ar > 0 ? ri.toFixed(2) : '—');
   }
+  // The stored example is display-only. It is never a prediction response or CSV.
+  function showExample(options, target, family) {
+    const example = session?.example;
+    const saved = example?.outputs;
+    $('restore-example').hidden = true;
+    if (loading || session?.deployments.length || !saved || !example.inputs || !example.options ||
+        !example.training_rows ||
+        !Number.isFinite(saved.source_pred) || !Number.isFinite(saved.predicted)) return;
+    const matches = Object.keys(options).every(k => options[k] === example.options[k]) &&
+      fields.every(id => $(id).valueAsNumber === example.inputs[id]) &&
+      saved.source_family === family && saved.output_unit === target.unit &&
+      saved.model === options.variant + '-' + options.family;
+    $('restore-example').hidden = matches;
+    if (!matches) return;
+    set('rc-value', saved.source_pred.toFixed(target.digits));
+    set('prediction', saved.predicted.toFixed(target.digits));
+    const counts = example.training_rows;
+    set('load-status', 'Example fit · ' + counts.rc + ' RC beams · ' + counts.sfrc + ' SFRC beams');
+    set('status', 'Precomputed example · Load trained models to predict another beam.');
+  }
   function refresh() {
     revision++;
     result = null;
@@ -74,6 +94,7 @@
     set('status', loading ? 'Checking the active run…' :
       ready ? (manual ? 'Manual override changes the study conditions.' : 'Ready to predict.') :
       some ? 'Choose an available configuration using Browse.' : 'Load models to run the prediction.');
+    showExample(o, t, family);
     updateButtons();
   }
   async function load(manualReload = false) {
@@ -113,7 +134,8 @@
     return body;
   }
   $('guide').addEventListener('click', () => dialog('Input guide', [
-    'The starting values illustrate one beam. Replace them with the specimen measurements before predicting.',
+    'The starting values describe an example beam. With no model folder selected, the two example capacities were calculated in advance. Changing the inputs or model clears them. Choose Restore example to return to the original beam.',
+    'For a new prediction, open a trained run, enter the specimen measurements and select Predict. Only results from a trained run can be downloaded.',
     'Enter width and effective depth in mm, compressive strength in MPa, and a shear span ratio of at least 2.0.',
     'Enter reinforcement and fiber contents as percentages. For example, 1.0 means 1%. The reinforcing index uses the fractional volume.',
     'Group 1 excludes tensile strengths. Group 2 accepts both strengths in MPa and estimates missing entries. Clear a field to request estimation.',
@@ -142,6 +164,10 @@
     }
   });
   $('load').addEventListener('click', () => load(true));
+  $('restore-example').addEventListener('click', () => {
+    form.reset();
+    refresh();
+  });
   form.addEventListener('input', refresh);
   form.addEventListener('change', event => {
     if (event.target === $('target')) $('source-value').value = '';

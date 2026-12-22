@@ -83,7 +83,7 @@
           <div class="line">
             <label for="run-name">Model folder</label>
             <div class="file">
-              <input type="text" id="run-name" readonly aria-describedby="load-status">
+              <input type="text" id="run-name" readonly placeholder="No models loaded" aria-describedby="load-status">
               <button type="button" id="browse" aria-haspopup="dialog" aria-controls="dialog">Browse…</button>
             </div>
           </div>
@@ -162,6 +162,7 @@
             <span id="predict-text">Predict <var>V</var><sub>u</sub></span>
           </button>
           <button type="button" id="download" hidden>Download predictions</button>
+          <button type="button" id="restore-example" hidden>Restore example</button>
         </div>
         <div class="pair">
           <div class="result"><span>SFRC target model</span><b id="target-name">HTL-XGB</b></div>

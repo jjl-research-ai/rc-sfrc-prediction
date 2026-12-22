@@ -112,6 +112,24 @@ class NoAssetsAPITests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertFalse(json.loads(text)['assets_ready'])
 
+    def test_example_is_display_only(self):
+        status, text = self.request('GET', '/api/session')
+        self.assertEqual(status, 200)
+        saved = json.loads(text)['example']
+        self.assertEqual(saved['training_rows'], dict(rc=794, sfrc=227))
+        self.assertEqual(saved['options'], dict(mode='sfrc', group='Group2', target='Vu_kN',
+                                               variant='HTL', family='XGB', source_mode='auto'))
+        self.assertEqual(saved['inputs'], dict(b_mm=200, d_mm=350, a_over_d=3, fc_MPa=40,
+                                               rho_pct=2, Vf_pct=1, AR=65, fsp_MPa=3, fr_MPa=4))
+        output = saved['outputs']
+        self.assertEqual((output['source_family'], output['model'], output['output_unit']),
+                         ('ET', 'HTL-XGB', 'kN'))
+        self.assertEqual((round(output['source_pred'], 2), round(output['predicted'], 2)),
+                         (111.27, 232.69))
+        status, body = self.post(dict(rows=[saved['inputs']], options=saved['options']))
+        self.assertEqual(status, 503)
+        self.assertNotIn('rows', body)
+
     def test_gui_resources_load_without_assets(self):
         for path in ['/', '/app.js', '/style.css']:
             with self.subTest(path=path):

@@ -1,0 +1,32 @@
+{
+  "training_rows": {
+    "rc": 794,
+    "sfrc": 227
+  },
+  "options": {
+    "mode": "sfrc",
+    "group": "Group2",
+    "target": "Vu_kN",
+    "variant": "HTL",
+    "family": "XGB",
+    "source_mode": "auto"
+  },
+  "inputs": {
+    "b_mm": 200,
+    "d_mm": 350,
+    "a_over_d": 3.0,
+    "fc_MPa": 40.0,
+    "rho_pct": 2.0,
+    "Vf_pct": 1.0,
+    "AR": 65.0,
+    "fsp_MPa": 3.0,
+    "fr_MPa": 4.0
+  },
+  "outputs": {
+    "source_family": "ET",
+    "source_pred": 111.26649999999987,
+    "model": "HTL-XGB",
+    "predicted": 232.68724060058594,
+    "output_unit": "kN"
+  }
+}

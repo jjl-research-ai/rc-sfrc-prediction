@@ -91,6 +91,7 @@ class StudyViewTests(unittest.TestCase):
 
     def test_no_bundled_fallback_or_et_target(self):
         session = json.loads(self.request('/api/session'))
+        self.assertNotIn('example', session)  # Even an empty explicit run hides the example.
         self.assertFalse(session['assets_ready'])
         self.assertEqual(session['deployments'], [])
         self.assertEqual(session['source_families'], {})
@@ -140,6 +141,7 @@ class StudyViewTests(unittest.TestCase):
 
         session = json.loads(self.request('/api/session'))
         self.assertEqual(session['deployments'], [options])
+        self.assertNotIn('example', session)
         # Form fields arrive as strings. Neither RI nor the RC estimate is supplied.
         payload = dict(rows=[{k: str(v) for k, v in row.items()} for row in rows],
                        options=dict(options, mode='sfrc', source_mode='auto'))

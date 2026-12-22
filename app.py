@@ -102,10 +102,19 @@ def make_server(port=8765, *, root=None):
                      '/style.css': ('style.css', 'text/css; charset=utf-8')}
             if path == '/api/session':
                 runtime = {} if root is None else {'root': root}
+                inventory = available_models(**runtime)
+                # Only the unconfigured study view can display the saved example.
+                # Model inference never reads it, even when model files are missing.
+                if root is None and not inventory['deployments'] and not inventory['source_families']:
+                    try:
+                        example = (ROOT / 'examples' / 'D1_example.json').read_text(encoding='utf-8')
+                        inventory['example'] = json.loads(example)
+                    except (OSError, ValueError):
+                        pass  # A missing example must not block model discovery.
                 return self.send_json(200, {
                     'token': token, 'assets_ready': runtime_ready(**runtime),
                     'run_name': root.name if root is not None else ROOT.name,
-                    **available_models(**runtime),
+                    **inventory,
                 })
             if path == '/health':
                 return self.send_json(200, {'status': 'ok'})
