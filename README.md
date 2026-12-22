@@ -2,7 +2,7 @@
 
 Train two reinforced concrete (RC) source models and use their predictions to estimate the shear response of steel fiber reinforced concrete (SFRC) beams. The default workflow needs two CSV files with measured responses. It creates the folds, selects the source models by CEI, prepares the SFRC data and saves models for local prediction. You can run it without editing Python or JSON.
 
-[Prepare your data](data/README.md) · [Update an existing checkout](UPDATING.md) · [Standalone RC selection](rc_training/README.md)
+[Prepare your data](data/README.md) · [Standalone RC selection](rc_training/README.md)
 
 This repository includes source code, blank templates and synthetic examples. Experimental data, fitted models and study results are excluded. A run on your own data produces new models and estimates. The predictions are for research use and have no design resistance calibration.
 
