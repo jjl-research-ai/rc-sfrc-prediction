@@ -1,4 +1,4 @@
-"""Train RC and SFRC models from CSV measurements or check inputs without fitting.
+"""Train from CSV measurements or check inputs without fitting. RC also accepts XLSX.
 
 Default: validate data/RC.csv and data/SFRC.csv. Add --fit for training.
 Use --evaluate for matched holdouts or --full-study for the full experimental grid.
@@ -33,7 +33,7 @@ def parse_args(argv):
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--check", action="store_true", help="validate only, without writing or fitting (default)")
     action.add_argument("--fit", action="store_true", help="fit models and save them under a fresh output directory")
-    parser.add_argument("--rc", type=Path, help="RC training CSV (default data/RC.csv)")
+    parser.add_argument("--rc", type=Path, help="RC training CSV or .xlsx Data sheet (default data/RC.csv)")
     parser.add_argument("--sfrc", type=Path, help="SFRC training CSV (default data/SFRC.csv)")
     parser.add_argument("--folds", type=Path, help="optional RC assignments by Record_ID, indexed 0 to 4")
     parser.add_argument("--out", type=Path, help="fresh run folder (default runs/my_models or runs/demo)")
@@ -114,7 +114,9 @@ def prepare_rc(args, cfg):
         protocol = rc.configuration(hashes)
         protocol.update(origin="RC-only CEI training on user-supplied data" if not args.demo else "Synthetic demo",
                         selection=dict(rc.SELECTION, fold_assignment=rule),
-                        original_csv_sha256=sha(args.rc), fold_seed=cfg["seed"] if not args.folds else None)
+                        fold_seed=cfg["seed"] if not args.folds else None)
+        source_kind = "xlsx" if args.rc.suffix.lower() == ".xlsx" else "csv"
+        protocol[f"original_{source_kind}_sha256"] = sha(args.rc)
         if args.folds:
             protocol["provided_fold_file_sha256"] = sha(args.folds)
         print("Selecting a separate source for each response by mean five-fold CEI.", flush=True)

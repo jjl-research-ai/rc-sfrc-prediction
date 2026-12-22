@@ -2,9 +2,9 @@
 
 ## Train and predict with your own beam data
 
-Use two CSV files to train reinforced concrete (RC) source models and steel fiber-reinforced concrete (SFRC) target models. The software selects the RC models by composite error index (CEI), trains the SFRC models and saves them locally for predictions. You can compare target-only learning (TO) with heterogeneous transfer learning (HTL) on matched test sets. You can also export specimen-level SHAP values and model-specific feature importance (step 6).
+Use two CSV files or supply the RC table as an Excel workbook to train reinforced concrete (RC) source models and steel fiber-reinforced concrete (SFRC) target models. The software selects the RC models by composite error index (CEI), trains the SFRC models and saves them locally for predictions. You can compare target-only learning (TO) with heterogeneous transfer learning (HTL) on matched test sets. You can also export specimen-level SHAP values and model-specific feature importance (step 6).
 
-[Open the prediction interface (Fig. D1)](#single-beam-view-fig-d1) · [Prepare your data](data/README.md) · [Standalone RC selection](rc_training/README.md)
+[Open the prediction interface (Fig. D1)](#single-beam-view-fig-d1) · [Prepare your data](data/README.md) · [Reproduce Table C1a](#reproduce-table-c1a) · [Standalone RC selection](rc_training/README.md)
 
 The repository includes input templates and synthetic examples. You supply the measurements. Experimental records, trained models and scripts for preparing publication figures and tables are excluded. Results depend on your data and are intended for research. The models have no design resistance calibration.
 
@@ -34,6 +34,20 @@ python -m pip check
 ```
 
 Models train on the CPU. If an import reports a missing OpenMP runtime, install the OpenMP runtime for your platform before continuing.
+
+### Reproduce Table C1a
+
+Place the original Zenodo v1.1 RC workbook and its recorded fold file in `data/`. Keep the row order in the `Data` sheet. Run this command from the repository root with a new output folder.
+
+```bash
+python train.py --rc-only --fit --rc data/RC_Shear_Database_Public_v1.1.xlsx --folds data/RC_fold_assignments.csv --out runs/c1a
+```
+
+This run uses 794 RC beams and five validation sets of 163, 159, 160, 158 and 154 beams. The `--folds` argument is essential for this comparison. Omitting it creates a new shuffled partition. No SFRC file is needed.
+
+For each missing RC nominal shear strength, the code computes `1000 × Vu_kN / (b_mm × d_mm)` in MPa and rounds it to **12 significant digits** before cross-validation and final fitting. This reproduces the precision of the stored RC responses. The code retains supplied strengths and uses unrounded scores for selection.
+
+Open `runs/c1a/source_selection/tables/RC_candidate_CV_mean_SD.csv`. For each target and family, compare the five-fold mean and sample SD of R², RMSE, MAE and CEI with Table C1a. Use two decimals for RMSE and MAE in kN and three for the remaining cells. The two CEI columns give the mean and sample SD for Table R11a. The software calls LightGBM `LGBM`.
 
 ## 2. Try the synthetic example
 

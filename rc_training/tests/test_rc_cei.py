@@ -2,7 +2,7 @@
 import math
 import unittest
 
-from train_rc_cei import fold_metrics, rank_candidates, FAMILIES
+from train_rc_cei import check_inputs, fold_metrics, rank_candidates, FAMILIES
 
 
 TARGETS = ("Vu_kN", "tau_u_MPa")
@@ -25,6 +25,28 @@ def candidate_rows():
                 rows.append(dict(family=family, target=target, fold=fold,
                                  **fold_metrics(y, pred)))
     return rows
+
+
+class TestRCInputs(unittest.TestCase):
+    def test_export_with_missing_and_supplied_stresses(self):
+        header = "Record_ID,Reference_ID,b_mm,d_mm,a_over_d,fc_prime_MPa,rho_pct,Vu_kN"
+        rows = [f"{i:03},S,200,300,3,42.7,2,{70 + i}" for i in range(10)]
+        folds = "Record_ID,Study_Key,fold\n" + "".join(f"{i:03},S,{i % 5}\n" for i in reversed(range(10)))
+        rc, labels = check_inputs("\n".join([header, *rows]).encode(), folds.encode())
+        self.assertEqual(list(labels), list(range(5)) * 2)
+        self.assertEqual(rc.loc["000", "tau_u_MPa"], 1.16666666667)
+        self.assertEqual(rc.loc["000", "fc_MPa"], 42.7)
+        partial = [header + ",tau_u_MPa", rows[0] + ",1.1666666666661",
+                   *(row + "," for row in rows[1:])]
+        mixed, _ = check_inputs("\n".join(partial).encode(), folds.encode())
+        self.assertEqual(mixed.loc["000", "tau_u_MPa"], 1.1666666666661)
+        self.assertTrue(mixed.iloc[1:].equals(rc.iloc[1:]))
+        invalid = "\n".join([header, *rows]).replace("200,300", "200,0", 1)
+        with self.assertRaisesRegex(ValueError, "positive"):
+            check_inputs(invalid.encode(), folds.encode())
+        fiber = [header + ",Vf_pct", *(row + ",1.0" for row in rows)]
+        with self.assertRaisesRegex(ValueError, "Vf_pct"):
+            check_inputs("\n".join(fiber).encode(), folds.encode())
 
 
 class TestFoldMetrics(unittest.TestCase):

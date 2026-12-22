@@ -112,6 +112,13 @@ def _outside(d, domain):
             for _, row in d.iterrows()]
 
 
+def rc_reference_columns(frame):
+    """Standalone runs may retain an unmodified v1.1 reference CSV."""
+    if "fc_MPa" not in frame:
+        return frame.rename(columns={"fc_prime_MPa": "fc_MPa"})
+    return frame
+
+
 def predict_source(frame, target="Vu_kN", *, root=ROOT):
     """Evaluate the locked RC pipeline on the five shared physical inputs."""
     require_files(root, ["data/RC.csv"])
@@ -132,7 +139,7 @@ def predict_source(frame, target="Vu_kN", *, root=ROOT):
     data_path = Path(root) / "data/RC.csv"
     if sha(data_path) != lock["rc_data_sha256"]:
         raise ValueError("RC data hash mismatch; source ranges cannot be verified.")
-    reference = pd.read_csv(data_path)
+    reference = rc_reference_columns(pd.read_csv(data_path))
     domain = {c: {"min": reference[c].min(), "max": reference[c].max()} for c in BASE}
     d["outside_marginal_training_range"] = _outside(d, domain)
     d["model_scope"] = "Locked RC source; descriptive research prediction, not design resistance"

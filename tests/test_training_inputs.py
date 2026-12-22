@@ -31,6 +31,46 @@ class BeamCSVTests(unittest.TestCase):
         self.assertEqual(list(beams.Record_ID), ["RC-0001", "RC-0002"])
         self.assertNotIn("Study_Key", beams)
 
+    def test_rc_rounds_only_derived_stress_to_12_significant_digits(self):
+        # 7, 70 and 700 kN give three different orders of magnitude in MPa.
+        base = dict(self.base, d_mm=300)
+        supplied = 1.1666666666661
+        rows = [dict(base, Vu_kN=v) for v in (7, 70, 700)]
+        rows.append(dict(base, Vu_kN=70, tau_u_MPa=supplied))
+        beams = self.load(rows)
+        self.assertEqual(list(beams.tau_u_MPa),
+                         [0.116666666667, 1.16666666667, 11.6666666667, supplied])
+        self.assertEqual(list(beams.Vu_kN), [7, 70, 700, 70])
+        sfrc = self.load([dict(base, Vu_kN=70, Vf_pct=1, AR=60)], "SFRC")
+        self.assertEqual(sfrc.tau_u_MPa.iloc[0], 70 / 60)
+
+    def test_rc_workbook_and_csv_export_agree(self):
+        from openpyxl import Workbook
+
+        path = self.raw.with_suffix(".xlsx")
+        book = Workbook()
+        sheet = book.create_sheet("Data")
+        sheet.append(["Record_ID", "Reference_ID", "b_mm", "d_mm", "a_over_d",
+                      "fc_prime_MPa", "rho_pct", "Vu_kN"])
+        sheet.append(["009", "A", 200, 300, 3, 42.7, 2, 70])
+        sheet.append(["004", "B", 200, 300, 3, 42.7, 2, 7])
+        book.save(path)
+        pd.DataFrame(list(sheet.values)[1:], columns=list(sheet.values)[0]).to_csv(self.raw, index=False)
+        beams = read_beams(path, "RC")
+        pd.testing.assert_frame_equal(beams, read_beams(self.raw, "RC"))
+        self.assertEqual(list(beams.Record_ID), ["009", "004"])
+        self.assertEqual(list(beams.Study_Key), ["A", "B"])
+        self.assertEqual(list(beams.fc_MPa), [42.7, 42.7])
+        self.assertEqual(list(beams.tau_u_MPa), [1.16666666667, 0.116666666667])
+        sheet.title = "Other"
+        book.save(path)
+        with self.assertRaisesRegex(ValueError, "Data"):
+            read_beams(path, "RC")
+
+    def test_rc_rejects_duplicate_strength_columns(self):
+        with self.assertRaisesRegex(ValueError, "unique"):
+            self.load([dict(self.rc[0], fc_prime_MPa=44)])
+
     def test_supplied_measurements_kept_and_discrepancy_warned(self):
         with self.assertWarnsRegex(UserWarning, "units"):
             beams = self.load([dict(self.base, Vu_kN=100, tau_u_MPa=3.5)])

@@ -14,7 +14,7 @@ import pandas as pd
 from threadpoolctl import threadpool_limits
 
 from rc_sfrc.io import write_predictions
-from rc_sfrc.prediction import GROUPS, TARGETS, UNITS, source_model
+from rc_sfrc.prediction import GROUPS, TARGETS, UNITS, rc_reference_columns, source_model
 from rc_sfrc.preprocessing import BASE, sha
 from sfrc_training.evaluation import (evaluation_matrix, evaluation_seed, partition,
                                       validate_evaluation)
@@ -96,7 +96,7 @@ def source_explanation(run, test, sample, repeat):
         if not path.is_file() or sha(path) != lock.get("rc_data_sha256"):
             raise ValueError("The matching data/RC.csv is required. To explain the locked RC model "
                              "on the SFRC test rows instead, use --source-sample sfrc-test.")
-        rows = read_rows(path)
+        rows = rc_reference_columns(read_rows(path))
     else:
         rows = test
     # The locked pipeline first imputes the five RC inputs, without changing their order.

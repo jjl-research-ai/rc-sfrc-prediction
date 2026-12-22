@@ -1,6 +1,7 @@
 """Read raw beam measurements, derive missing quantities and align RC folds."""
 
 import csv
+import io
 from pathlib import Path
 import warnings
 
@@ -10,17 +11,24 @@ from sklearn.model_selection import KFold
 
 from rc_sfrc.prediction import prepare_sfrc, validate_base
 from rc_sfrc.preprocessing import BASE, TENSILE
+from rc_training.rc_inputs import derived_rc_stress, rc_headers, workbook_csv
 
 TARGETS = ("Vu_kN", "tau_u_MPa")
 
 
-def _read(path):
+def _read(path, *, rc=False):
     """Keep identifiers as text, including leading zeros and literal 'NA' labels."""
     path = Path(path)
     try:
-        with path.open("r", encoding="utf-8-sig", newline="") as f:
+        if rc and path.suffix.lower() == ".xlsx":
+            stream = io.StringIO(workbook_csv(path.read_bytes()).decode("utf-8"), newline="")
+        else:
+            stream = path.open("r", encoding="utf-8-sig", newline="")
+        with stream as f:
             reader = csv.reader(f, strict=True)
             header = [h.strip() for h in next(reader, [])]
+            if rc:
+                header = rc_headers(header)
             if not header or not all(header) or len(set(header)) != len(header):
                 raise ValueError("CSV requires a header with unique, nonempty column names.")
             if len(header) == 1 and (";" in header[0] or "\t" in header[0]):
@@ -90,7 +98,7 @@ def _restore_measurements(raw):
             previous = observed
 
 
-def _targets(df, raw):
+def _targets(df, raw, domain):
     vu, tau = (_positive(raw, name) for name in TARGETS)
     missing = vu.isna() & tau.isna()
     if missing.any():
@@ -106,6 +114,8 @@ def _targets(df, raw):
             UserWarning, stacklevel=3,
         )
     df["Vu_kN"] = vu.fillna(tau * scale)
+    if domain == "RC":
+        computed = derived_rc_stress(vu, df.b_mm, df.d_mm)
     df["tau_u_MPa"] = tau.fillna(computed)
     values = df[list(TARGETS)].to_numpy()
     if not np.isfinite(values).all() or (values <= 0).any():
@@ -117,7 +127,7 @@ def read_beams(path: Path, domain: str) -> pd.DataFrame:
     if domain not in ("RC", "SFRC"):
         raise ValueError("Choose RC or SFRC.")
     try:
-        raw = _read(path)
+        raw = _read(path, rc=domain == "RC")
         if "domain" in raw:
             allowed = {"RC"} if domain == "RC" else {"SFRC", "GROUP1", "GROUP2"}
             if not raw.domain.str.upper().isin(allowed).all():
@@ -136,7 +146,7 @@ def read_beams(path: Path, domain: str) -> pd.DataFrame:
             names.extend(["Vf_pct", "AR", *TENSILE])
         features = raw[[name for name in names if name in raw]]
         df = prepare_sfrc(features, "Group2") if domain == "SFRC" else validate_base(features)
-        _targets(df, raw)
+        _targets(df, raw, domain)
         return df
     except ValueError as exc:
         raise ValueError(f"{domain} input ({Path(path).name}): {exc}") from exc
