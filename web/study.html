@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RC → SFRC Transfer Learning Studio</title>
+  <link rel="stylesheet" href="/study.css">
+  <script src="/study.js" defer></script>
+</head>
+<body>
+  <svg width="0" height="0" class="symbols" aria-hidden="true">
+    <symbol id="gear" viewBox="0 0 24 24">
+      <g stroke="currentColor" stroke-width="4.8" fill="none">
+        <circle cx="12" cy="12" r="6.35"/>
+        <path d="M12 1v4m0 14v4M1 12h4m14 0h4M4.2 4.2l3 3m9.6 9.6 3 3m-15.6 0 3-3m9.6-9.6 3-3"/>
+      </g>
+    </symbol>
+  </svg>
+  <header>
+    <h1>RC → SFRC Heterogeneous Transfer Learning</h1>
+    <p>Trained models · Source prediction · Input parameters</p>
+  </header>
+  <nav class="tabs" aria-label="Workspace">
+    <a href="/workspace" title="Open full workspace for batch and RC-only predictions">
+      <svg width="11" height="14" aria-hidden="true"><path d="M1 1l10 6-10 6z" fill="currentColor"/></svg>
+      Run
+    </a>
+    <button type="button" id="guide" aria-haspopup="dialog" aria-controls="dialog">
+      <svg width="16" height="18" aria-hidden="true">
+        <rect x="1" y="1" width="14" height="16" fill="currentColor" rx="1"/>
+        <path d="M4 5h8M4 8h6M4 11h6m-6 3h4" stroke="white" fill="none" stroke-width="1.3"/>
+      </svg>
+      Input Guide
+    </button>
+    <a href="#form" aria-current="page">
+      <svg width="20" height="20" aria-hidden="true"><use href="#gear"/></svg>
+      Predict
+    </a>
+  </nav>
+  <main>
+    <noscript>Enable JavaScript to load models and run a prediction.</noscript>
+    <form id="form" aria-label="SFRC prediction" autocomplete="off">
+      <div class="top">
+        <section class="panel group-settings" aria-labelledby="group-heading">
+          <h2 id="group-heading">Step 1 — Select Group</h2>
+          <div class="options" role="radiogroup" aria-labelledby="group-heading" aria-describedby="group-note">
+            <label><input type="radio" name="group" value="Group1">Group 1</label>
+            <label><input type="radio" name="group" value="Group2" checked>Group 2</label>
+          </div>
+          <p class="band" id="group-note">Group 2: RC + fiber + tensile inputs</p>
+          <label class="setting">Framework
+            <select id="variant" name="variant">
+              <option value="HTL" selected>HTL</option>
+              <option value="TO">TO</option>
+            </select>
+          </label>
+          <label class="setting">Target learner
+            <select id="family" name="family" aria-describedby="learners">
+              <option value="XGB" selected>XGB</option>
+              <option value="RF">RF</option>
+              <option value="GBT">GBT</option>
+            </select>
+          </label>
+          <p id="learners">Available learners: XGB, RF, GBT</p>
+        </section>
+
+        <section class="panel saved" aria-labelledby="model-heading">
+          <h2 id="model-heading">Step 2 — Load Saved Models</h2>
+          <h3 class="band">Prediction settings</h3>
+          <label class="line">Target response
+            <select id="target" name="target">
+              <option value="Vu_kN" selected>Shear capacity, Vᵤ (kN)</option>
+              <option value="tau_u_MPa">Nominal shear strength, τᵤ (MPa)</option>
+            </select>
+          </label>
+          <label class="line" id="source-control">RC prediction
+            <select id="source-mode" name="source_mode">
+              <option value="auto" id="auto-label" selected>Automatic · Fixed RC model (ET)</option>
+              <option value="manual">Manual · Experimental override</option>
+            </select>
+          </label>
+          <h3 class="band" id="target-heading">SFRC target model · Group 2 · HTL-XGB</h3>
+          <div class="line">
+            <label for="run-name">Model folder</label>
+            <div class="file">
+              <input type="text" id="run-name" readonly aria-describedby="load-status">
+              <button type="button" id="browse" aria-haspopup="dialog" aria-controls="dialog">Browse…</button>
+            </div>
+          </div>
+          <div class="load">
+            <button type="button" id="load">
+              <svg width="20" height="19" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <path d="M1 15.8V3L7 3 10 6h8v3M1 16l3.5-7.4H19l-3 7.4z" stroke-linejoin="round"/>
+              </svg>
+              Load Models
+            </button>
+            <span id="load-status" role="status">No models loaded</span>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel inputs" aria-labelledby="input-heading">
+        <h2 id="input-heading">Step 3 — Enter Parameters <span id="group-title">Group 2 input features</span></h2>
+        <div class="fields">
+          <label><span><var>b</var> — Beam width (mm)</span>
+            <input type="number" step="any" min="0" required name="b_mm" id="b_mm" value="200">
+          </label>
+          <label><span><var>d</var> — Effective depth (mm)</span>
+            <input type="number" step="any" min="0" required name="d_mm" id="d_mm" value="350">
+          </label>
+          <label><span><var>a/d</var> — Shear span ratio (−) <strong class="warning">Enter ≥ 2</strong></span>
+            <input type="number" step="any" min="2" required name="a_over_d" id="a_over_d" value="3.0">
+          </label>
+          <label><span><var>f</var>′<sub>c</sub> — Compressive strength (MPa)</span>
+            <input type="number" step="any" min="0" required name="fc_MPa" id="fc_MPa" value="40.0">
+          </label>
+          <label><span><var>ρ</var> — Reinforcement ratio (%)</span>
+            <input type="number" step="any" min="0" max="100" required name="rho_pct" id="rho_pct" value="2.0">
+          </label>
+          <label><span><var>V</var><sub>f</sub> — Fiber volume fraction (%)</span>
+            <input type="number" step="any" min="0" max="100" required name="Vf_pct" id="Vf_pct" value="1.0">
+          </label>
+          <label><span><var>l</var><sub>f</sub>/<var>d</var><sub>f</sub> — Fiber aspect ratio (−)</span>
+            <input type="number" step="any" min="0" required name="AR" id="AR" value="65.0">
+          </label>
+          <label class="tensile"><span><var>f</var><sub>sp</sub> — Splitting tensile strength (MPa)</span>
+            <input type="number" step="any" min="0" name="fsp_MPa" id="fsp_MPa" value="3.0" aria-describedby="tensile-note">
+          </label>
+          <label class="tensile"><span><var>f</var><sub>r</sub> — Peak flexural strength (MPa)</span>
+            <input type="number" step="any" min="0" name="fr_MPa" id="fr_MPa" value="4.0" aria-describedby="tensile-note">
+          </label>
+        </div>
+        <div class="ri">
+          <label for="ri"><var>RI</var> — Reinforcing index (auto)</label>
+          <output id="ri" for="Vf_pct AR">0.65</output>
+          <span class="formula"><var>RI</var> = (<var>V</var><sub>f</sub> / 100) × (<var>l</var><sub>f</sub> / <var>d</var><sub>f</sub>)</span>
+          <em class="tensile" id="tensile-note">Leave tensile strengths blank to estimate them automatically.</em>
+        </div>
+      </section>
+
+      <section class="panel source" id="source-panel" aria-labelledby="source-heading">
+        <h2 id="source-heading">RC source prediction — Automatic</h2>
+        <p id="source-inputs">Shared RC inputs: <var>b</var>, <var>d</var>, <var>a/d</var>, <var>f</var>′<sub>c</sub>, <var>ρ</var> · The RC prediction is an additional input to the SFRC model.</p>
+        <label id="manual-control" hidden>
+          <span>Manual RC prediction (<span id="manual-unit">kN</span>)</span>
+          <input type="number" step="any" id="source-value" name="source_pred">
+        </label>
+        <div class="pair">
+          <div class="result"><span>Fixed RC source model</span><b id="source-family">ET</b></div>
+          <div class="result green">
+            <label for="rc-value" id="source-label">RC shear capacity, <var>V</var><sub>u</sub> (kN)</label>
+            <output id="rc-value">—</output>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel target" aria-labelledby="predict-heading">
+        <div class="actions">
+          <h2 id="predict-heading">Step 4 — Predict</h2>
+          <button type="submit" id="predict" disabled>
+            <svg width="20" height="20" aria-hidden="true"><use href="#gear"/></svg>
+            <span id="predict-text">Predict <var>V</var><sub>u</sub></span>
+          </button>
+          <button type="button" id="download" hidden>Download predictions</button>
+        </div>
+        <div class="pair">
+          <div class="result"><span>SFRC target model</span><b id="target-name">HTL-XGB</b></div>
+          <div class="result green">
+            <label for="prediction" id="response-label">SFRC shear capacity, <var>V</var><sub>u</sub> (kN)</label>
+            <output id="prediction">—</output>
+          </div>
+        </div>
+        <p id="status" role="status" aria-atomic="true">Load models to run the prediction.</p>
+      </section>
+    </form>
+  </main>
+  <footer><span id="footer-summary">Group 2 · Shear capacity</span> · Research use only</footer>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <h2 id="dialog-title">Input Guide</h2>
+    <div id="dialog-body"></div>
+    <form method="dialog"><button type="submit" autofocus>Close</button></form>
+  </dialog>
+</body>
+</html>

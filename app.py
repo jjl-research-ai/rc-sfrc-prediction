@@ -93,7 +93,11 @@ def make_server(port=8765, *, root=None):
             if not self.valid_host():
                 return self.send_json(403, {'error': 'Local host required.'})
             path = urlparse(self.path).path
-            files = {'/': ('index.html', 'text/html; charset=utf-8'),
+            files = {'/': ('study.html', 'text/html; charset=utf-8'),
+                     '/workspace': ('index.html', 'text/html; charset=utf-8'),
+                     '/study': ('study.html', 'text/html; charset=utf-8'),
+                     '/study.js': ('study.js', 'text/javascript; charset=utf-8'),
+                     '/study.css': ('study.css', 'text/css; charset=utf-8'),
                      '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
                      '/style.css': ('style.css', 'text/css; charset=utf-8')}
             if path == '/api/session':
@@ -147,6 +151,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--no-browser', action='store_true')
+    views = parser.add_mutually_exclusive_group()
+    views.add_argument('--study', action='store_true',
+                       help='Open the single-beam study view in Fig. D1 (default).')
+    views.add_argument('--workspace', action='store_true',
+                       help='Open the full workspace for batch and RC-only predictions.')
     parser.add_argument('--run', type=Path,
                         help='Trusted model directory produced by train.py (defaults to the repository root).')
     args = parser.parse_args()
@@ -157,6 +166,10 @@ def main():
     except OSError as ex:
         parser.exit(2, f'Cannot start local GUI: {ex}. Try --port 8766.\n')
     url = f'http://127.0.0.1:{server.server_port}'
+    if args.workspace:
+        url += '/workspace'
+    elif args.study:
+        url += '/study'
     print(f'RC / SFRC Prediction Studio: {url}\nStop with Ctrl+C.', flush=True)
     if not args.no_browser:
         webbrowser.open(url)

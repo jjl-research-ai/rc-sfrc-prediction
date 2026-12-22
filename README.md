@@ -4,7 +4,7 @@
 
 Use two CSV files to train reinforced concrete (RC) source models and steel fiber-reinforced concrete (SFRC) target models. The software selects the RC models by composite error index (CEI), trains the SFRC models and saves them locally for predictions. You can compare target-only learning (TO) with heterogeneous transfer learning (HTL) on matched test sets. You can also export specimen-level SHAP values and model-specific feature importance (step 6).
 
-[Prepare your data](data/README.md) · [Standalone RC selection](rc_training/README.md)
+[Open the prediction interface (Fig. D1)](#single-beam-view-fig-d1) · [Prepare your data](data/README.md) · [Standalone RC selection](rc_training/README.md)
 
 The repository includes input templates and synthetic examples. You supply the measurements. Experimental records, trained models and scripts for preparing publication figures and tables are excluded. Results depend on your data and are intended for research. The models have no design resistance calibration.
 
@@ -45,7 +45,21 @@ python explain_shap.py --run runs/demo --repeat 0 --out outputs/demo_shap
 python app.py --run runs/demo
 ```
 
-Open the local address printed by the last command. Try a single row or load `examples/SFRC_predict.csv`. Use **Ctrl+C** in the terminal to stop the server. The example rows are invented for software testing. Keep them separate from experimental data. Each fit needs a new output folder.
+Open the local address printed by the last command. Try a single beam or choose **Run** and then **Batch CSV** to load `examples/SFRC_predict.csv`. Use **Ctrl+C** in the terminal to stop the server. The example rows are invented for software testing. Keep them separate from experimental data. Each fit needs a new output folder.
+
+### Single-beam view (Fig. D1)
+
+After installation, run `python app.py` to open the interface shown in Fig. D1 and inspect the example inputs. The form recalculates the reinforcing index as you type. It leaves both prediction fields blank until you run a trained model.
+
+```bash
+python app.py --run runs/demo
+```
+
+Use this command after fitting the synthetic example in step 2, or replace `runs/demo` with the path to your trained models. The starting configuration is Group 2, HTL-XGB, shear capacity. The example fiber volume fraction of 1.0% and aspect ratio of 65.0 give a reinforcing index of 0.65. The fields are editable. The source family shown before loading models describes the study configuration. The loaded run determines the actual source for each response and can select a different algorithm.
+
+**Browse** lists available model configurations in the active run. **Load Models** refreshes that list. To use a different trusted folder, restart with `--run`. Predictions require a compatible model bundle. Select either shear capacity (kN) or nominal shear strength (MPa). Displayed outputs use two and three decimal places, respectively. Downloaded predictions retain the server precision. **Run** opens the full workspace for batch input and RC-only predictions. Select **Study view · Fig. D1** to return to the single-beam form.
+
+The local server also accepts `--study` to open the single-beam form explicitly or `--workspace` to open the full workspace directly. The two forms use the same prediction routine. To compare their results, enter the same inputs, including the tensile strengths, and select the same model.
 
 ## 3. Train with your data
 
@@ -68,7 +82,7 @@ The first command validates the inputs without fitting or writing a run. It does
 
 ## 4. Predict new specimens
 
-Use the headers in [SFRC_predict.csv](examples/SFRC_predict.csv) or [RC_predict.csv](examples/RC_predict.csv). Replace the example rows with new specimens. Omit measured responses. In the local app, upload a CSV to compare predicted values in the batch preview and download all predictions.
+Use the headers in [SFRC_predict.csv](examples/SFRC_predict.csv) or [RC_predict.csv](examples/RC_predict.csv). Replace the example rows with new specimens. Omit measured responses. In the local app, choose **Run** and then **Batch CSV** to compare predicted values in the batch preview and download all predictions.
 
 The first command selects **Group 1** (the primary input set) for SFRC shear capacity with HTL and XGB. It needs no tensile strengths. The CLI and local app default to **Group 2**, which uses measured or estimated splitting tensile and peak flexural strengths. The second command uses the RC model alone to estimate nominal shear strength.
 
@@ -146,7 +160,7 @@ For the example in step 2, replace `runs/my_models` with `runs/demo`. Choose a n
 
 **Reading the results.** Filter by `model`, `group` and `target`. Within each specimen, add the base value once to the sum of signed contributions to recover the prediction in kN or MPa. The exporter checks this identity within numerical tolerance. For each predictor, average the absolute SHAP values over the explained rows and divide by the largest such mean in the same model. The largest score is 1. If all contributions are zero, all scores are 0. Ties share the best tied rank. Correlated predictors can share information, so these scores describe the fitted model and do not establish physical causes.
 
-**Reproducibility.** Use a zero-based `--repeat` within the run's repeat count (normally 0–24). The default of 0, RC fitting sample and tree-path-dependent Tree SHAP on raw regression outputs are explicit choices for new analyses. The manuscript does not identify the historical repeat, exact RC explanation sample or explainer settings. These defaults do not guarantee identical published values. This command writes numerical results only.
+**Reproducibility.** Use a zero-based `--repeat` within the run's repeat count (normally 0–24). The default, `--repeat 0`, selects the first random split as described in Section 4.3. Reproducing the original test specimens requires the same row order and archived partitions. The RC fitting sample and tree-path-dependent Tree SHAP on raw regression outputs are defaults for new analyses. Exact reproduction also depends on the RC sample and explainer settings. This command writes numerical results only.
 
 ## How the models are selected
 

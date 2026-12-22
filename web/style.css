@@ -138,3 +138,6 @@ footer{display:grid;gap:4px}
 .section-head h2{white-space:normal}
 .text-button{white-space:normal}
 }
+
+.study-link{color:var(--teal);font-size:.88rem;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+header{gap:12px;flex-wrap:wrap}

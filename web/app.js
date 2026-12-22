@@ -9,7 +9,7 @@ const fields = [
   ['Vf_pct', 'Fiber volume fraction Vf', '%', 1, 'fiber'],
   ['AR', 'Fiber aspect ratio AR', 'Lf/Df', 60, 'fiber'],
   ['fsp_MPa', 'Splitting tensile strength fsp', 'MPa · optional', '', 'tensile'],
-  ['fr_MPa', 'Flexural strength fr', 'MPa · optional', '', 'tensile']
+  ['fr_MPa', 'Peak flexural strength fr', 'MPa · optional', '', 'tensile']
 ];
 let assetsReady = false, inventory = null, disconnected = false;
 let mode = 'sfrc', inputMode = 'single', revision = 0, lastResult = null, busy = false;
