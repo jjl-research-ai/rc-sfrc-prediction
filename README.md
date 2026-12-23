@@ -6,7 +6,17 @@ Use two CSV files or supply the RC table as an Excel workbook to train reinforce
 
 [Open the prediction interface (Fig. D1)](#single-beam-view-fig-d1) · [Prepare your data](data/README.md) · [Run the complete Zenodo study](#reproduce-the-zenodo-study) · [Reproduce Table C1a](#reproduce-table-c1a) · [Standalone RC selection](rc_training/README.md)
 
-The repository includes input templates and synthetic examples. You supply the measurements. Experimental records and trained models are excluded. The study command produces numerical results for the main analyses and Supplementary Tables S28–S30. Results depend on your data and are intended for research. The models have no design resistance calibration.
+The repository includes input templates and synthetic examples. Supply your own measurements or use the Zenodo workbooks for the full study and Supplementary Tables S28–S30. The full training datasets and fitted models are excluded. Results depend on your data and are intended for research. The models have no design resistance calibration.
+
+### Reproduce the ACI comparison (Tables S31–S32)
+
+The [ACI comparison folder](09_ACI_Comparison/README.md) includes the inputs and held-out predictions for 24 beams from Singh and Jain. To recalculate the comparison without downloading the full datasets or fitting models, run the following command from the repository root with Python 3.9 or later.
+
+```bash
+python 09_ACI_Comparison/compare.py
+```
+
+The script regenerates `beam_results.csv` and `summary.csv` in that folder using only the Python standard library.
 
 ## 1. Install once
 
